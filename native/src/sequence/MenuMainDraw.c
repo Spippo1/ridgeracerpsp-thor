@@ -159,7 +159,7 @@ static int draw_record(const Item *i)
     const float miles = m->progress.base.distanceMiles;
     const uint32_t points = (uint32_t)m->progress.base.gamesPlayed;
     int won[7] = { 0 }, tours = 0, courses = 0;
-    char pointsText[16] = "999+", distance[32] = "9999K+/9999M", buf[256];
+    char pointsText[16] = "999+", distance[32], buf[256];
 
     for (int k = 1; k < rec->tourCount; k++)
         tours += m->progress.cp >= rec->tourQualifyCP[k];
@@ -171,9 +171,12 @@ static int draw_record(const Item *i)
     char last = m->progress.carUnlocked[57] && m->data.carUnlockShown[57] ? '+' : '-';
     if (points < 1000)
         snprintf(pointsText, sizeof pointsText, "%03d", (int)points);
+    snprintf(distance, sizeof distance, ShowMiles() ? "9999K+/9999M" : "9999K+");
     if (miles < 10000.0f) {
         int km = (int)(miles * 1.609344f);
-        if (km >= 10000)
+        if (!ShowMiles())               /* the original has both */
+            snprintf(distance, sizeof distance, km >= 10000 ? "9999K+" : "%04dK", km);
+        else if (km >= 10000)
             snprintf(distance, sizeof distance, "9999K+/%04dM", (int)miles);
         else
             snprintf(distance, sizeof distance, "%04dK/%04dM", km, (int)miles);

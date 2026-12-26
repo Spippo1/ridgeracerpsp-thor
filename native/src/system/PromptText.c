@@ -2,7 +2,9 @@
  * the PSP's names, in every language: "PRESS START BUTTON", "Touche SELECT", "R-Taste", or a sign. */
 #include "system/PromptText.h"
 
+#include "race/SpeedUnit.h"
 #include "rr/rr_os.h"
+#include "sequence/PauseMenuName.h"
 
 enum { FONTS = 2 };
 
@@ -275,6 +277,10 @@ static const Rewording kNetwork[] = {
       "Un modo multijugador en red. Compite con otros pilotos en la red local.", 0 },
     { "en batallas inalámbricas", "en batallas en red", 0 },
 };
+/* The American texts' units, for kilometres (race/SpeedUnit.h). A course's length ends its line and is in metres; the way
+   driven in all goes on after it. */
+static const Rewording kUnits[] = { { " mph", " km/h", 0 }, { " mi.", " km.", 0 } };
+static const Rewording kMetres[] = { { " mi.", " m", 0 } };
 /* Texts that are a sign by itself, beside the word for what it does; with fingers the word is all there is. */
 static const int32_t kSignTexts[] = { 4012010, 4012011, 4012012, 4012013, 5008004, 5008005, 10001008, 10001009 };
 
@@ -361,6 +367,7 @@ const int16_t *PromptText(const CMessageText *m, const int16_t *s, PromptRoom *r
     const int16_t *text, *p;
     int16_t *out = &room->code[room->used];
     int font = s ? s[0] : -1, n = 0, found = 0, touch = os_touch_active(), alone;
+    const int miles = !IsAmericanEnglish() || ShowMiles();
 
     if (!s || !m->hdr || font < 0 || font >= FONTS || font >= m->nfont)
         return s;
@@ -386,6 +393,14 @@ const int16_t *PromptText(const CMessageText *m, const int16_t *s, PromptRoom *r
         if (*p > 0 && ((len = write_new(kNetwork, RR_COUNT(kNetwork), &out[n], 160, p, font, &got, &named)) != 0
                        || (touch && (len = write_new(kTouch, RR_COUNT(kTouch), &out[n], 160, p, font, &got, &named)) != 0))) {
             s_named |= named;
+            found = 1;
+            n += got;
+            p += len;
+            continue;
+        }
+        if (*p > 0 && !miles && ((len = write_new(kUnits, RR_COUNT(kUnits), &out[n], 160, p, font, &got, &named)) != 0)) {
+            if (!p[len])
+                write_new(kMetres, RR_COUNT(kMetres), &out[n], 160, p, font, &got, &named);
             found = 1;
             n += got;
             p += len;

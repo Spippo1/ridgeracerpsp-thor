@@ -6,10 +6,11 @@
 
 extern int8_t g_speedUnitMph;
 
-/* Whether a race's meter shows miles. The original asks the language, which on the American disc is always the
-   American one for English; here it is kilometres, or miles with RR_MPH=1. */
-int MeterInMiles(void);
-void SetSpeedUnitMph(int mph);
+/* Whether anything is shown in miles. The original asks the language, which on the American disc is always the American
+   one for English; here it is kilometres everywhere, or miles with RR_MPH=1. The save's own word for it stays what the
+   original makes it. The labels are those of the American texts: PromptText.c changes them. */
+int ShowMiles(void);
+void SetSpeedUnitMph(int mph);          /* what the save says; nothing without ShowMiles */
 int GetSpeedUnitMph(void);
 int ConvertSpeed(int kmh);              /* to the unit chosen */
 int MenuTrackToCourse(uint32_t i);

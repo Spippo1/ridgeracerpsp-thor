@@ -73,7 +73,7 @@ static int32_t ShownSpeed(void)
 {
     float k = 0.216f;
 
-    if (MeterInMiles())
+    if (ShowMiles())
         k *= 0.6213712f;
     return rr_f2i(g_raceInfo->speed * k);
 }

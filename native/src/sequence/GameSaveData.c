@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "race/SpeedUnit.h"
 #include "sequence/GameSaveData.h"
 #include "sequence/RallyX.h"
 #include "sequence/ScreenManager.h"
@@ -652,10 +653,11 @@ void MemoryStick_StartSave(MemoryStick *self, bool automatic)
     CGameSaveData *g = &g_gameSaveData;
     char detail[1024];
 
-    if (GetLanguage() == 6)
+    if (ShowMiles())
         snprintf(detail, sizeof detail, g_saveDetailText[GetLanguage()], g->name, rr_f2i(g->distanceDriven / 1609.34f));
     else
-        snprintf(detail, sizeof detail, g_saveDetailText[GetLanguage()], g->name, (int)(g->distanceDriven / 1000));
+        snprintf(detail, sizeof detail, g_saveDetailText[GetLanguage() == LANG_AMERICAN ? LANG_ENGLISH : GetLanguage()], g->name,
+                 (int)(g->distanceDriven / 1000));
     begin_write(self, GAME_STREAM_SIZE, &g->base);
     CSaveData_SetTitles(&g_saveData, CSaveDataBase_GameTitle(&g->base), CGameSaveData_Text1(g), detail);
     CSaveData_SetIcon0(&g_saveData, CPackage_FindFile(&g_menuPackage, "Icon0"), file_size("Icon0", "MainMenuSwg"));

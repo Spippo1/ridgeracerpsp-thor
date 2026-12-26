@@ -7,7 +7,7 @@
 
 int8_t g_speedUnitMph;
 
-int MeterInMiles(void)
+int ShowMiles(void)
 {
     const char *e = getenv("RR_MPH");
 
@@ -15,7 +15,7 @@ int MeterInMiles(void)
 }
 
 /* @from 0x06b6fc */
-void SetSpeedUnitMph(int mph) { g_speedUnitMph = (int8_t)mph; }
+void SetSpeedUnitMph(int mph) { g_speedUnitMph = (int8_t)(mph && ShowMiles()); }
 
 /* @from 0x06b708 */
 int GetSpeedUnitMph(void) { return g_speedUnitMph; }

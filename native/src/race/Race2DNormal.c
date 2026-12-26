@@ -320,7 +320,7 @@ int32_t CRace2DNormal_LoadPanelParts(CRace2DNormal *race, int32_t arg)
             char name[32];
 
             snprintf(name, sizeof name, "%s%s", part[i].name,
-                     IsSpeedUnitPart(self->panelType, id) && MeterInMiles() ? "_MPH" : "");
+                     IsSpeedUnitPart(self->panelType, id) && ShowMiles() ? "_MPH" : "");
             obj = FindCarPart(name);
         } else {
             obj = FindPanelPart(part[i].name);
