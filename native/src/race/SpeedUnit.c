@@ -1,7 +1,18 @@
 /* SpeedUnit.c: miles or kilometres for the speeds shown, and the course numbers of the menus. */
 #include "race/SpeedUnit.h"
 
+#include <stdlib.h>
+
+#include "sequence/PauseMenuName.h"
+
 int8_t g_speedUnitMph;
+
+int MeterInMiles(void)
+{
+    const char *e = getenv("RR_MPH");
+
+    return e && *e == '1' && IsAmericanEnglish();
+}
 
 /* @from 0x06b6fc */
 void SetSpeedUnitMph(int mph) { g_speedUnitMph = (int8_t)mph; }

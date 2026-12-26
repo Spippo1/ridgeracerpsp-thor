@@ -91,7 +91,7 @@ typedef struct GfxTarget {
     uint8_t fixed;              /* exactly w x h pixels (a palette or measurement strip) */
     uint8_t depth;              /* has a depth and stencil buffer */
     uint8_t screen;             /* the window's shape (gfx_target_new_screen); w, h are 480, 272 */
-    uint8_t pad;
+    uint8_t panel;              /* the second screen's picture (gfx_target_new_panel) */
     uint32_t gpu;
 } GfxTarget;
 
@@ -223,6 +223,11 @@ void gfx_anchor(GfxList *l, int anchor);
 void gfx_place(GfxList *l, float sx, float ox, float sy, float oy);
 /* A target with the window's shape and resolution: 480 x 272 in the middle of rr_view()'s area. */
 GfxTarget *gfx_target_new_screen(int depth);
+/* The picture of a second screen, w x h of the game's pixels in whatever real size that screen has. gfx_place works in
+   it, anchors do not. gfx_panel names the one to show; NULL: black. What a tick draws into it is drawn before the rest of
+   the picture and only when the second screen can take a new one, so it must be drawn whole in every tick. */
+GfxTarget *gfx_target_new_panel(int w, int h, int depth);
+void gfx_panel(const GfxTarget *t);
 /* Goes up each time the pictures in the game's targets were lost with the graphics device. Code that
    paints a target only once compares it with what it was then, and paints again. */
 uint32_t gfx_target_losses(void);

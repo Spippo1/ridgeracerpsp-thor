@@ -144,6 +144,7 @@ struct Target {
     int pw, ph;                         /* real pixels; 0 before the first frame */
     int fixed;                          /* its size is w x h real pixels */
     int whole;                          /* its size and shape are always the screen's */
+    int panel;                          /* its size is the second screen's */
     int zbuf;                           /* it has a depth and stencil buffer */
     VkSampleCountFlagBits samples;
     VkImage color, depth;
@@ -1015,10 +1016,17 @@ static void target_drop(Target *t)
 
 /* The real size of a target of the game's own: the screen's scale, unless it is fixed. 0 while the
    screen has no size yet. */
+static int s_panel_pw, s_panel_ph;                      /* the second screen's size, 0 without one */
+
 static int target_pixels(Target *t, int *w, int *h)
 {
     const Target *screen = s_target[0];
     int most = (int)s_props.limits.maxImageDimension2D;
+    if (t->panel) {
+        *w = s_panel_pw;
+        *h = s_panel_ph;
+        return s_panel_pw > 0;
+    }
     if (!t->fixed && !screen->pw)
         return 0;
     if (t->whole) {
@@ -1349,7 +1357,7 @@ void rdr_set_target(RdrTarget h)
     s_cur = t;
 }
 
-RdrTarget rdr_target_new(int w, int h, int fixed, int depth)
+static RdrTarget target_new(int w, int h, int fixed, int depth, int panel)
 {
     Target *t;
     Tex *x;
@@ -1363,6 +1371,7 @@ RdrTarget rdr_target_new(int w, int h, int fixed, int depth)
     t->h = (float)h;
     t->fixed = fixed != 0;
     t->whole = !w || !h;
+    t->panel = panel;
     t->zbuf = depth != 0;
     x->target = t;
     x->mem.block = -1;
@@ -1382,6 +1391,13 @@ RdrTarget rdr_target_new(int w, int h, int fixed, int depth)
         return 0;
     }
     return i;
+}
+
+RdrTarget rdr_target_new(int w, int h, int fixed, int depth) { return target_new(w, h, fixed, depth, 0); }
+
+RdrTarget rdr_target_new_panel(int w, int h, int depth)
+{
+    return w > 0 && h > 0 ? target_new(w, h, 0, depth, 1) : 0;
 }
 
 void rdr_target_free(RdrTarget h)
@@ -2475,6 +2491,276 @@ static void copy_draw(VkPipeline pipe, VkDescriptorSet set, int x, int y, int w,
     memset(&s_bound, 0, sizeof s_bound);
 }
 
+/* ---- the second screen ----------------------------------------------------------------------
+   It must never hold up the first one, whose refresh rate may be higher. So an image is asked for without waiting, and
+   used only once a fence says that the display has let go of it: nothing the queue does waits for this screen. Until then
+   its picture is not drawn at all. */
+enum { PANEL_IMAGES = 8 };
+static struct {
+    VkSurfaceKHR surface;
+    VkSwapchainKHR swap;
+    VkFormat format;
+    uint32_t n, image_w, image_h, image;
+    int turn;
+    VkImageView view[PANEL_IMAGES];
+    VkFramebuffer fb[PANEL_IMAGES];
+    VkSemaphore done[PANEL_IMAGES];
+    VkFence free;                       /* signalled when the image asked for is ours */
+    int asked;                          /* image has been given, free is on its way */
+    int ready;                          /* this frame has a picture for it */
+    int stale;
+    uint64_t again;                     /* after a failure: not before this moment */
+    uint32_t shown;                     /* pictures so far */
+} s_panel;
+static RdrTarget s_panel_now;           /* to be shown at the end of this frame */
+static RdrTarget s_panel_last;
+
+#if defined(__ANDROID__)
+static ANativeWindow *s_panel_held;
+
+static void panel_swap_drop(void)
+{
+    if (!s_dev)
+        return;
+    if (s_panel.swap || s_panel.free)
+        vkDeviceWaitIdle(s_dev);
+    if (s_panel.asked && !s_lost)       /* a fence that something will still signal must not be destroyed */
+        vkWaitForFences(s_dev, 1, &s_panel.free, VK_TRUE, 100000000u);
+    for (uint32_t i = 0; i < PANEL_IMAGES; i++) {
+        if (s_panel.fb[i])
+            vkDestroyFramebuffer(s_dev, s_panel.fb[i], NULL);
+        if (s_panel.view[i])
+            vkDestroyImageView(s_dev, s_panel.view[i], NULL);
+        if (s_panel.done[i])
+            vkDestroySemaphore(s_dev, s_panel.done[i], NULL);
+        s_panel.fb[i] = VK_NULL_HANDLE;
+        s_panel.view[i] = VK_NULL_HANDLE;
+        s_panel.done[i] = VK_NULL_HANDLE;
+    }
+    if (s_panel.free)
+        vkDestroyFence(s_dev, s_panel.free, NULL);
+    if (s_panel.swap)
+        vkDestroySwapchainKHR(s_dev, s_panel.swap, NULL);
+    s_panel.free = VK_NULL_HANDLE;
+    s_panel.swap = VK_NULL_HANDLE;
+    s_panel.n = 0;
+    s_panel.asked = s_panel.ready = s_panel.stale = 0;
+}
+
+static void panel_drop(void)
+{
+    panel_swap_drop();
+    if (s_panel.surface) {
+        vkDestroySurfaceKHR(s_inst, s_panel.surface, NULL);
+        s_panel.surface = VK_NULL_HANDLE;
+        s_panel_held = NULL;
+        host_panel_give();
+    }
+}
+
+/* The second screen's window is going; the host asks on the thread that draws. */
+static void panel_lost(void)
+{
+    if (s_panel.surface && !s_recording)
+        panel_drop();
+}
+
+static int panel_make(void)
+{
+    VkSurfaceCapabilitiesKHR caps;
+    VkSwapchainCreateInfoKHR ci = { VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR };
+    VkFenceCreateInfo fe = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO };
+    VkSurfaceFormatKHR formats[32];
+    VkImage image[PANEL_IMAGES];
+    VkBool32 can = VK_FALSE;
+    uint32_t n = RR_COUNT(formats);
+    int ok;
+
+    if (!s_panel.surface) {
+        VkAndroidSurfaceCreateInfoKHR si = { VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR };
+        if (!(si.window = s_panel_held = host_panel_take()))
+            return 0;
+        if (!VK_OK(vkCreateAndroidSurfaceKHR(s_inst, &si, NULL, &s_panel.surface))) {
+            s_panel.surface = VK_NULL_HANDLE;
+            s_panel_held = NULL;
+            host_panel_give();
+            return 0;
+        }
+    }
+    if (!VK_OK(vkGetPhysicalDeviceSurfaceSupportKHR(s_phys, s_qfam, s_panel.surface, &can)) || !can ||
+        !VK_OK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(s_phys, s_panel.surface, &caps)) ||
+        !caps.currentExtent.width || !caps.currentExtent.height || caps.currentExtent.width == UINT32_MAX ||
+        vkGetPhysicalDeviceSurfaceFormatsKHR(s_phys, s_panel.surface, &n, formats) < 0)
+        return 0;
+    /* the first screen's format, whose pass and pipeline are used here too */
+    for (uint32_t i = 0; i < n; i++)
+        if (formats[i].format == s_swap_format) {
+            ci.imageFormat = formats[i].format;
+            ci.imageColorSpace = formats[i].colorSpace;
+            break;
+        }
+    if (ci.imageFormat == VK_FORMAT_UNDEFINED) {
+        fprintf(stderr, "vulkan: the second screen has no format like the first one's\n");
+        return 0;
+    }
+    ci.surface = s_panel.surface;
+    ci.minImageCount = caps.minImageCount + 1;
+    if (caps.maxImageCount && ci.minImageCount > caps.maxImageCount)
+        ci.minImageCount = caps.maxImageCount;
+    s_panel.turn = turn_of(&caps);
+    ci.imageExtent = s_panel.turn & 1 ? (VkExtent2D){ caps.currentExtent.height, caps.currentExtent.width }
+                                      : caps.currentExtent;
+    ci.imageArrayLayers = 1;
+    ci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    ci.preTransform = !s_panel.turn && caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+                          ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : caps.currentTransform;
+    ci.compositeAlpha = caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+                            ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
+    ci.presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    ci.clipped = VK_TRUE;
+    if (!VK_OK(vkCreateSwapchainKHR(s_dev, &ci, NULL, &s_panel.swap))) {
+        s_panel.swap = VK_NULL_HANDLE;
+        return 0;
+    }
+    s_panel.format = ci.imageFormat;
+    s_panel.image_w = ci.imageExtent.width;
+    s_panel.image_h = ci.imageExtent.height;
+    n = 0;
+    vkGetSwapchainImagesKHR(s_dev, s_panel.swap, &n, NULL);
+    ok = n > 0 && n <= PANEL_IMAGES && VK_OK(vkGetSwapchainImagesKHR(s_dev, s_panel.swap, &n, image)) &&
+         VK_OK(vkCreateFence(s_dev, &fe, NULL, &s_panel.free));
+    for (uint32_t i = 0; i < n && ok; i++) {
+        VkImageViewCreateInfo vi = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO };
+        VkFramebufferCreateInfo fi = { VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
+        VkSemaphoreCreateInfo si = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO };
+        vi.image = image[i];
+        vi.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        vi.format = ci.imageFormat;
+        vi.subresourceRange = (VkImageSubresourceRange){ VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        ok = VK_OK(vkCreateImageView(s_dev, &vi, NULL, &s_panel.view[i]));
+        fi.renderPass = s_swap_pass;
+        fi.attachmentCount = 1;
+        fi.pAttachments = &s_panel.view[i];
+        fi.width = s_panel.image_w;
+        fi.height = s_panel.image_h;
+        fi.layers = 1;
+        ok = ok && VK_OK(vkCreateFramebuffer(s_dev, &fi, NULL, &s_panel.fb[i])) &&
+             VK_OK(vkCreateSemaphore(s_dev, &si, NULL, &s_panel.done[i]));
+    }
+    if (!ok) {
+        panel_swap_drop();
+        return 0;
+    }
+    s_panel.n = n;
+    s_panel.stale = 0;
+    s_panel_pw = (int)caps.currentExtent.width;
+    s_panel_ph = (int)caps.currentExtent.height;
+    fprintf(stderr, "second screen: %d x %d, %u images, turned %d\n", s_panel_pw, s_panel_ph, n, s_panel.turn);
+    return 1;
+}
+
+/* Once a frame, before anything is recorded: the window as it is now, and whether an image of it is free. */
+static void panel_begin(void)
+{
+    VkResult r;
+
+    s_panel.ready = 0;
+    if (s_panel.surface && host_panel_handle() != (void *)s_panel_held)
+        panel_drop();
+    if (s_panel.swap && (s_panel.stale || s_panel.format != s_swap_format))
+        panel_swap_drop();
+    if (!s_swap_pipe || !host_panel_handle() || !s_show)
+        return;
+    if (!s_panel.swap) {
+        uint64_t now = host_ticks_ns();
+        if (now < s_panel.again)
+            return;
+        if (!panel_make()) {
+            s_panel.again = now + 500000000u;
+            return;
+        }
+    }
+    if (!s_panel.asked) {
+        vkResetFences(s_dev, 1, &s_panel.free);
+        r = vkAcquireNextImageKHR(s_dev, s_panel.swap, 0, VK_NULL_HANDLE, s_panel.free, &s_panel.image);
+        if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
+            s_panel.asked = 1;
+        } else {
+            if (r != VK_TIMEOUT && r != VK_NOT_READY)
+                s_panel.stale = 1;
+            return;
+        }
+    }
+    s_panel.ready = vkGetFenceStatus(s_dev, s_panel.free) == VK_SUCCESS;
+}
+
+/* The picture into the second screen's image, at the end of a frame; 1 when there is one to present. */
+static int panel_draw(void)
+{
+    VkRenderPassBeginInfo rb = { VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+    VkClearValue cv = { 0 };
+    Target *t = s_panel_now && s_panel_now < s_ntarget ? s_target[s_panel_now] : NULL;
+
+    if (!s_panel.ready || !t || !t->fb)
+        return 0;
+    cv.color.float32[3] = 1.0f;
+    rb.renderPass = s_swap_pass;
+    rb.framebuffer = s_panel.fb[s_panel.image];
+    rb.renderArea.extent = (VkExtent2D){ s_panel.image_w, s_panel.image_h };
+    rb.clearValueCount = 1;
+    rb.pClearValues = &cv;
+    vkCmdBeginRenderPass(s_fr->cmd, &rb, VK_SUBPASS_CONTENTS_INLINE);
+    s_rec = s_fr->cmd;
+    copy_draw(s_swap_pipe, copy_set(t), 0, 0, (int)s_panel.image_w, (int)s_panel.image_h,
+              format_is_srgb(s_swap_format), s_panel.turn);
+    vkCmdEndRenderPass(s_fr->cmd);
+    return 1;
+}
+
+static void panel_present(void)
+{
+    VkPresentInfoKHR pi = { VK_STRUCTURE_TYPE_PRESENT_INFO_KHR };
+    VkResult r;
+
+    pi.waitSemaphoreCount = 1;
+    pi.pWaitSemaphores = &s_panel.done[s_panel.image];
+    pi.swapchainCount = 1;
+    pi.pSwapchains = &s_panel.swap;
+    pi.pImageIndices = &s_panel.image;
+    r = vkQueuePresentKHR(s_queue, &pi);
+    s_panel.asked = s_panel.ready = 0;
+    s_panel.shown++;
+    if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_ERROR_SURFACE_LOST_KHR || r == VK_ERROR_DEVICE_LOST)
+        s_panel.stale = 1;
+}
+#else
+/* Without a window there can still be a second picture, to look at: RR_PANEL=1240x1080. */
+static void panel_drop(void) {}
+static void panel_begin(void)
+{
+    const char *e = getenv("RR_PANEL");
+    int w, h;
+
+    s_panel.ready = e && sscanf(e, "%dx%d", &w, &h) == 2 && w > 0 && h > 0;
+    if (s_panel.ready) {
+        s_panel_pw = w;
+        s_panel_ph = h;
+    }
+}
+static int panel_draw(void) { return 0; }
+static void panel_present(void) {}
+#endif
+
+int rdr_panel_ready(void) { return s_recording && s_panel.ready; }
+
+void rdr_panel_show(RdrTarget h)
+{
+    if (!s_recording || !s_panel.ready || !h || h >= s_ntarget || !s_target[h])
+        return;
+    rdr_target_tex(h);                                  /* its copy, which the window's image is drawn from */
+    s_panel_now = s_panel_last = h;
+}
+
 /* Gives a target that scales with the screen its new size. The game may have drawn it once and for
    all: its picture is kept, stretched. The depth and the stencil start again. */
 static void target_resize(Target *t, int pw, int ph)
@@ -2569,6 +2855,8 @@ int rdr_frame_begin(int win_w, int win_h, float view_w, float view_h)
     if (win_w > 0 && win_h > 0)
         present_wait();
     picture_size(win_w, win_h, view_w, view_h, &pw, &ph);
+    s_panel_now = 0;
+    panel_begin();
     frame_open();
     if (s_lost)
         return 0;
@@ -2650,7 +2938,9 @@ void rdr_frame_end(void)
     VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO };
     VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
     VkCommandBuffer c[2];
+    VkSemaphore done[2];
     uint32_t image = UINT32_MAX;
+    int panel;
     if (!s_recording)
         return;
     if (s_lost) {                                       /* thrown away with the device */
@@ -2667,6 +2957,7 @@ void rdr_frame_end(void)
         image = swap_acquire();
     if (image != UINT32_MAX)
         picture_draw(image);
+    panel = panel_draw();
     VK_OK(vkEndCommandBuffer(s_fr->cmd));
     s_recording = 0;
     s_open = 0;
@@ -2681,9 +2972,11 @@ void rdr_frame_end(void)
         si.waitSemaphoreCount = 1;
         si.pWaitSemaphores = &s_fr->acquired;
         si.pWaitDstStageMask = &stage;
-        si.signalSemaphoreCount = 1;
-        si.pSignalSemaphores = &s_swap_done[image];
+        done[si.signalSemaphoreCount++] = s_swap_done[image];
     }
+    if (panel)
+        done[si.signalSemaphoreCount++] = s_panel.done[s_panel.image];
+    si.pSignalSemaphores = done;
     vkResetFences(s_dev, 1, &s_fr->fence);
     if (!VK_OK(vkQueueSubmit(s_queue, 1, &si, s_fr->fence))) {
         s_lost = 1;                                     /* nothing after this can be relied on */
@@ -2715,11 +3008,12 @@ void rdr_frame_end(void)
         else
             VK_OK(r);
     }
+    if (panel)
+        panel_present();
 }
 
-uint32_t *rdr_read_frame(int *w, int *h)
+static uint32_t *read_target(Target *t, int *w, int *h)
 {
-    Target *t = s_ntarget ? s_target[0] : NULL;
     VkCommandPoolCreateInfo pi = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO };
     VkCommandBufferAllocateInfo ai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO };
     VkCommandBufferBeginInfo bi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO };
@@ -2735,7 +3029,7 @@ uint32_t *rdr_read_frame(int *w, int *h)
     Mem mem;
     uint32_t *out = NULL;
     size_t n;
-    if (!usable() || !s_shown)
+    if (!usable() || !t || !t->fb)
         return NULL;
     n = (size_t)t->pw * (size_t)t->ph;
     image = tex_get(t->tex)->image;
@@ -2785,6 +3079,16 @@ uint32_t *rdr_read_frame(int *w, int *h)
     vkDestroyBuffer(s_dev, buf, NULL);
     mem_free(&mem);
     return out;
+}
+
+uint32_t *rdr_read_frame(int *w, int *h)
+{
+    return s_shown && s_ntarget ? read_target(s_target[0], w, h) : NULL;
+}
+
+uint32_t *rdr_read_panel(int *w, int *h)
+{
+    return s_panel_last && s_panel_last < s_ntarget ? read_target(s_target[s_panel_last], w, h) : NULL;
 }
 
 /* ---- start and end ------------------------------------------------------------------------- */
@@ -3131,6 +3435,7 @@ static void gpu_down(void)
             if (f->pool)
                 vkDestroyCommandPool(s_dev, f->pool, NULL);
         }
+        panel_drop();
         surface_drop();
         if (s_swap_pipe)
             vkDestroyPipeline(s_dev, s_swap_pipe, NULL);
@@ -3263,6 +3568,7 @@ int rdr_init(void *window)
     s_window = window;
 #if defined(__ANDROID__)
     host_window_on_lost(window_lost);
+    host_panel_on_lost(panel_lost);
 #endif
     keys_load();
     if (gpu_up()) {
@@ -3311,5 +3617,7 @@ void rdr_shutdown(void)
     s_window = NULL;
     s_started = s_lost = 0;
     s_ask_w = s_ask_h = 0;
+    s_panel_pw = s_panel_ph = 0;
+    s_panel_last = 0;
     s_frame_no = 1;
 }

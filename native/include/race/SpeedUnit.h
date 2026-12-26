@@ -6,6 +6,9 @@
 
 extern int8_t g_speedUnitMph;
 
+/* Whether a race's meter shows miles. The original asks the language, which on the American disc is always the
+   American one for English; here it is kilometres, or miles with RR_MPH=1. */
+int MeterInMiles(void);
 void SetSpeedUnitMph(int mph);
 int GetSpeedUnitMph(void);
 int ConvertSpeed(int kmh);              /* to the unit chosen */

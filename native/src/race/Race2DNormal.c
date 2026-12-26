@@ -8,6 +8,7 @@
 #include "race/CarData.h"
 #include "race/DiscDisplayList.h"
 #include "race/Race2DPieces.h"
+#include "race/SpeedUnit.h"
 #include "sequence/InfoBase.h"
 #include "sequence/PauseMenuName.h"
 #include "sequence/SequenceManager.h"
@@ -241,7 +242,7 @@ static void *FindPanelPart(const char *name)
     return CPackage_FindFile(CSequence_FindScenePlayer(&g_sequence, GetPauseMenuName()), name);
 }
 
-/* The parts that show the speed's unit, which American English has in miles. */
+/* The parts that show the speed's unit: a car's package has them in kilometres and in miles. */
 static bool IsSpeedUnitPart(int32_t panelType, uint32_t id)
 {
     if (panelType == PANEL_PACMAN)
@@ -279,7 +280,7 @@ int32_t CRace2DNormal_LoadPanelParts(CRace2DNormal *race, int32_t arg)
             char name[32];
 
             snprintf(name, sizeof name, "%s%s", part[i].name,
-                     IsSpeedUnitPart(self->panelType, id) && IsAmericanEnglish() ? "_MPH" : "");
+                     IsSpeedUnitPart(self->panelType, id) && MeterInMiles() ? "_MPH" : "");
             obj = FindCarPart(name);
         } else {
             obj = FindPanelPart(part[i].name);

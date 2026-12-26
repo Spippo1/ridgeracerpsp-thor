@@ -432,7 +432,8 @@ static TargetInfo *Info(const GfxTarget *t)
         ((GfxTarget *)t)->gpu = NewInfo();
     ti = &s_info[t->gpu];
     if (!ti->made) {
-        ti->h = t->screen ? rdr_target_new(0, 0, 0, t->depth) : rdr_target_new(t->w, t->h, t->fixed, t->depth);
+        ti->h = t->screen ? rdr_target_new(0, 0, 0, t->depth)
+              : t->panel ? rdr_target_new_panel(t->w, t->h, t->depth) : rdr_target_new(t->w, t->h, t->fixed, t->depth);
         ti->made = 1;
         ti->drawn = 1;
     }
@@ -459,6 +460,18 @@ GfxTarget *gfx_target_new_screen(int depth)
     return t;
 }
 
+GfxTarget *gfx_target_new_panel(int w, int h, int depth)
+{
+    GfxTarget *t = gfx_target_new(w, h, 0, depth);
+
+    t->panel = 1;
+    return t;
+}
+
+static const GfxTarget *s_panel;                        /* what the second screen shows */
+
+void gfx_panel(const GfxTarget *t) { s_panel = t; }
+
 static void ReleaseTarget(GfxTarget *t)
 {
     if (t->gpu) {
@@ -474,6 +487,8 @@ void gfx_target_free(GfxTarget *t)
 {
     if (!t)
         return;
+    if (t == s_panel)
+        s_panel = NULL;
     ROOM(s_dead, 1);
     s_dead.p[s_dead.n++] = (DeadTarget){ t, 0 };
 }
@@ -1729,10 +1744,28 @@ static int Show(Tick *k, float t, int win_w, int win_h, int screen)
             s_haveShown = 0;
         }
     }
+    /* the second screen's picture goes first: the screen's own passes then stay in one piece */
+    if (screen && s_panel && rdr_panel_ready()) {
+        int drawn = 0;
+
+        for (i = 0; i < k->item.n; i++) {
+            const TickItem *it = &k->item.p[i];
+
+            if (k->target.p[it->target].t == s_panel && it->kind != TICK_VISIBILITY) {
+                ShowItem(k, it, t);
+                drawn = 1;
+            }
+        }
+        if (drawn)
+            rdr_panel_show(Info(s_panel)->h);
+        GoTo(NULL);
+    }
     for (i = 0; i < k->item.n; i++) {
         const TickItem *it = &k->item.p[i];
         const TickTarget *target = &k->target.p[it->target];
 
+        if (target->t && target->t->panel)
+            continue;
         if (it->kind == TICK_VISIBILITY ? !first || !screen : target->once ? !first : !it->target && !screen)
             continue;
         ShowItem(k, it, target->once ? 1.0f : t);

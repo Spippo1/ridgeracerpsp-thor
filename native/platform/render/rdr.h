@@ -112,6 +112,13 @@ void rdr_tex_free(RdrTex t);
 RdrBuf rdr_mesh_new(const GfxVtx *v, const GfxSkin *skin, uint32_t nv, const uint32_t *idx, uint32_t nidx);
 void rdr_mesh_free(RdrBuf b);
 RdrTarget rdr_target_new(int w, int h, int fixed, int depth);   /* w, h 0, 0: the screen's size and shape */
+/* The second screen (Android's, on a device with two). Its target has that screen's real size, w x h in the game's
+   pixels. rdr_panel_ready, within a frame: a new picture can go there now, without waiting; it is then drawn first in the
+   frame, and rdr_panel_show has it shown at the frame's end. The other renderers have none. */
+RdrTarget rdr_target_new_panel(int w, int h, int depth);
+int  rdr_panel_ready(void);
+void rdr_panel_show(RdrTarget t);
+uint32_t *rdr_read_panel(int *w, int *h);       /* as rdr_read_frame, of the picture shown there last */
 void rdr_target_free(RdrTarget t);
 RdrTex rdr_target_tex(RdrTarget t);         /* 0: a copy of the screen as drawn so far */
 /* Goes up each time what targets held was lost (a lost device): they are black until drawn again. */

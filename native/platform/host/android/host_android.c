@@ -141,9 +141,63 @@ void host_window_give(void)
         ANativeWindow_release(w);
 }
 
+/* the second screen's */
+static ANativeWindow *s_pwin, *s_pheld, *s_ptold;
+static int s_pwin_w, s_pwin_h;
+static void (*s_plet_go)(void);
+
+void host_panel_on_lost(void (*let_go)(void)) { s_plet_go = let_go; }
+
+void *host_panel_handle(void)
+{
+    void *w;
+    lock();
+    w = s_pwin;
+    unlock();
+    return w;
+}
+
+void host_panel_pixels(int *w, int *h)
+{
+    lock();
+    *w = s_pwin ? s_pwin_w : 0;
+    *h = s_pwin ? s_pwin_h : 0;
+    unlock();
+}
+
+void *host_panel_take(void)
+{
+    ANativeWindow *w;
+    lock();
+    w = s_pwin;
+    if (w)
+        ANativeWindow_acquire(w);
+    s_pheld = w;
+    unlock();
+    return w;
+}
+
+void host_panel_give(void)
+{
+    ANativeWindow *w;
+    lock();
+    w = s_pheld;
+    s_pheld = s_ptold = NULL;
+    news();
+    unlock();
+    if (w)
+        ANativeWindow_release(w);
+}
+
 /* On the game's thread, with the lock held: has the renderer let go of a window that has gone. */
 static void window_check(void)
 {
+    if (s_pheld && s_pheld != s_pwin && s_ptold != s_pheld && s_plet_go) {
+        s_ptold = s_pheld;
+        unlock();
+        s_plet_go();
+        lock();
+    }
     if (s_held && s_held != s_win && s_told != s_held && s_let_go) {
         s_told = s_held;
         unlock();
@@ -960,6 +1014,24 @@ JAVA(void, nativeSurface)(JNIEnv *env, jclass cls, jobject surface, jint w, jint
     unlock();
     if (old)
         ANativeWindow_release(old);     /* (each fromSurface has taken one) */
+}
+
+JAVA(void, nativePanel)(JNIEnv *env, jclass cls, jobject surface, jint w, jint h)
+{
+    ANativeWindow *win = surface ? ANativeWindow_fromSurface(env, surface) : NULL, *old;
+    (void)cls;
+    lock();
+    old = s_pwin;
+    s_pwin = win;
+    s_pwin_w = win ? w : 0;
+    s_pwin_h = win ? h : 0;
+    news();
+    if (old && old != win)
+        for (uint64_t until = in_ms(LET_GO_MS); s_pheld == old && wait_news(until);)
+            ;
+    unlock();
+    if (old)
+        ANativeWindow_release(old);
 }
 
 JAVA(void, nativeResumed)(JNIEnv *env, jclass cls, jboolean on)

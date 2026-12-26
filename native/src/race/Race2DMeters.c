@@ -2,6 +2,7 @@
 #include "race/Race2DMeters.h"
 
 #include "race/RidgeCarBase.h"
+#include "race/SpeedUnit.h"
 #include "rr/rr_math.h"
 #include "sequence/InfoBase.h"
 #include "sequence/PauseMenuName.h"
@@ -67,12 +68,12 @@ static int32_t IsAutomatic(void)
 {
     return g_raceInfo && g_raceInfo->playerCar->engine.manual == TRANSMISSION_AUTOMATIC;
 }
-/* The speed as the meter shows it, in the units of the language. */
+/* The speed as the meter shows it. */
 static int32_t ShownSpeed(void)
 {
     float k = 0.216f;
 
-    if (IsAmericanEnglish())
+    if (MeterInMiles())
         k *= 0.6213712f;
     return rr_f2i(g_raceInfo->speed * k);
 }

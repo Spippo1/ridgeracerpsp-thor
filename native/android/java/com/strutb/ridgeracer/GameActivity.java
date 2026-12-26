@@ -61,6 +61,7 @@ public final class GameActivity extends Activity
     private static native void nativeStart(AssetManager assets, String args, String files, String outside,
                                            String locale, String user);
     private static native void nativeSurface(Surface surface, int w, int h);
+    static native void nativePanel(Surface surface, int w, int h);          /* SecondScreen.java */
     private static native void nativeResumed(boolean on);
     private static native void nativeFocus(boolean on);
     private static native void nativeClose();
@@ -81,6 +82,7 @@ public final class GameActivity extends Activity
     private static volatile boolean motor;      /* the phone has one */
 
     private Screen screen;
+    private SecondScreen second;                /* null: the device has one screen */
     private AudioFocusRequest audioFocus;
     private int deadKey;                        /* an accent waiting for its letter */
     private boolean typing;                     /* the phone's keyboard is wanted */
@@ -125,6 +127,7 @@ public final class GameActivity extends Activity
     protected void onResume() {
         super.onResume();
         fullScreen();
+        second = SecondScreen.keep(second, this, display());
         audioFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
                                     .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
@@ -143,7 +146,16 @@ public final class GameActivity extends Activity
     }
 
     @Override
+    protected void onStop() {                   /* the other screen is somebody else's while the game is away */
+        SecondScreen.close(second);
+        second = null;
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
+        SecondScreen.close(second);
+        second = null;
         getSystemService(DisplayManager.class).unregisterDisplayListener(this);
         getSystemService(InputManager.class).unregisterInputDeviceListener(this);
         if (now == this)
@@ -296,10 +308,14 @@ public final class GameActivity extends Activity
 
     @Override
     public void onDisplayAdded(int id) {
+        if (second != null)                     /* (a television: the device's own screen stays the one) */
+            second = SecondScreen.keep(second, this, display());
     }
 
     @Override
     public void onDisplayRemoved(int id) {
+        if (second != null)
+            second = SecondScreen.keep(second, this, display());
     }
 
     @Override

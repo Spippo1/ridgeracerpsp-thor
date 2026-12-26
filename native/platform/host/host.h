@@ -156,6 +156,12 @@ void *host_window_take(void);
 void  host_window_give(void);
 /* let_go is called when the window is about to go, on the thread that calls host_poll_event */
 void  host_window_on_lost(void (*let_go)(void));
+/* The same for a window on the device's second screen; host_panel_handle is NULL when there is none. */
+void *host_panel_handle(void);
+void  host_panel_pixels(int *w, int *h);
+void *host_panel_take(void);
+void  host_panel_give(void);
+void  host_panel_on_lost(void (*let_go)(void));
 #elif defined(__linux__)
 /* Vulkan on SDL's window: the instance extensions it needs, and a VkSurfaceKHR for window
    (host_window_handle) in instance into *surface. 1 when done. */

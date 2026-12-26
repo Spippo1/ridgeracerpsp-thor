@@ -137,6 +137,8 @@ static Place Placing(void)
 {
     static const Place own = { 1.0f, 0.0f, 1.0f, 0.0f };
 
+    if (S.target && S.target->panel && S.placed)
+        return (Place){ S.place[0], S.place[1], S.place[2], S.place[3] };
     return IsScreen(S.target) ? PlaceOf(S.anchor) : own;
 }
 
