@@ -122,6 +122,8 @@ void os_touch_nitrous(const float level[3]);
 void os_touch_below(float y);
 /* The device's second screen in real pixels (race/RacePanel.h); 0 when there is none or it is turned off. */
 int os_panel_size(int *w, int *h);
+/* The player's choice: 1, a race's scenery is drawn from farther away (race/Scenery.h); 0, as in the original. */
+int os_far_scenery(void);
 /* A tap that no one has taken yet this tick, in the game's 480 x 272 (rr_view.h: also beyond its edges); 1 when there
    is one. Whoever knows what lies there takes it and acts. One that nobody takes presses OS_PAD_CROSS. */
 int  os_touch_tap(float *x, float *y);

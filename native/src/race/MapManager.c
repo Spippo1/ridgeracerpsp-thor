@@ -9,6 +9,7 @@
 #include "race/MotionCurrent.h"
 #include "race/PolygonClip.h"
 #include "race/RenderInit.h"
+#include "race/Scenery.h"
 #include "sequence/RaceView.h"
 #include "system/MainLoopJob.h"
 #include "system/TextureManager.h"
@@ -91,6 +92,7 @@ void MapManager_Allocate(MapManager *self, CourseModelPack *model, TexFile *texM
     ResetEventList(&self->eventList);
     StartCourseEvents(event, 0);
     AllocEventList(&self->eventList, 0);
+    Scenery_Load(&self->events, self->areas.n, g_eventDataMgr.blk[0].count);
     LoadLightPolygons(&g_mapLight, shadePoly, lightPoint);
     self->seed = 0x12dfc3e;
     self->m_isValid = 1;
@@ -117,6 +119,7 @@ void MapManager_Delete(MapManager *self)
     self->models = NULL;
     CMapEnv_Free(&self->env);
     ReleaseTextureArea(self->textureArea);
+    Scenery_Drop();
     FreeEventList(&self->eventList);
     StopCourseEvents();
     for (int i = 0; i < 3; i++)

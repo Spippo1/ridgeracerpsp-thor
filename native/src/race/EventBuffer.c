@@ -11,6 +11,7 @@
 #include "race/CourseEmitter.h"
 #include "race/EventJob.h"
 #include "race/MapManager.h"
+#include "race/Scenery.h"
 #include "rr/rr_math.h"
 #include "sequence/RaceView.h"
 
@@ -241,6 +242,10 @@ void EventListStep(EventList *l, RaceView *v, CourseAreas *areas, int32_t b)
             *cur = (*cur + 1) % n;
         } while (*cur != first);
     }
+    if (Scenery_On())
+        for (int32_t i = 0; i < n; i++)
+            if (!IsActive(l, i) && Scenery_Event(i, pos) == SCENERY_SHOWN)
+                EventListTakeBuffer(l, l->events[i], &l->data[i], i);
     EventListScoreBuffers(l, v, areas, b, pos);
 }
 
@@ -271,11 +276,16 @@ void EventListScoreBuffers(EventList *l, RaceView *v, CourseAreas *areas, int32_
     for (int32_t i = l->tail; i != l->head;) {
         CEventBuffer *buf = &l->bufs[i];
         const Event *e = buf->ev;
-        if (Passed(e, pos, len)) {
+        int far = Scenery_Event(buf->index, pos);
+        if (far != SCENERY_SHOWN && Passed(e, pos, len)) {
             buf->state = -1;
         } else {
             buf->count++;
+            g_eventAnyDistance = far == SCENERY_SHOWN;
             band->dist = g_eventEvalHandlers[e->type](buf);
+            g_eventAnyDistance = 0;
+            if (far == SCENERY_HIDDEN)
+                band->dist = -1.0f;
             if (band->dist >= 0.0f) {
                 band->buf = buf;
                 n++;

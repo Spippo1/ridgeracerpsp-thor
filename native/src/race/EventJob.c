@@ -106,6 +106,8 @@ static int32_t DistanceIn(const Event *ev)
     return at;
 }
 
+int g_eventAnyDistance;
+
 /* The score of an object at a place: nearer objects, and objects whose own distance is greater, score
    higher; beyond its radius from the camera it is not drawn. */
 static float ScoreDistance(const CourseObject *o, const Vec4 *p)
@@ -115,7 +117,7 @@ static float ScoreDistance(const CourseObject *o, const Vec4 *p)
 
     Vec3Sub(&d, p, &g_eventView->base.pos);
     float l2 = Vec3Dot(&d, &d);
-    if (r2 < l2)
+    if (r2 < l2 && !g_eventAnyDistance)
         return -1.0f;
     return (o->dist + 0.999f) - l2 / 2000.0f / 2000.0f / 1000.0f / 1000.0f;
 }

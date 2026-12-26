@@ -50,6 +50,7 @@ void os_view_set_vibration(int on);
 int  os_view_has_second(void);      /* the device has a second screen now */
 int  os_view_second(void);          /* the setting: a second screen shows the race's display */
 void os_view_set_second(int on);
+void os_view_set_scenery(int on);   /* os_far_scenery's */
 int  os_fps(void);                  /* pictures shown in the last second (os.c) */
 void os_view_save(void);            /* writes what the player has changed */
 

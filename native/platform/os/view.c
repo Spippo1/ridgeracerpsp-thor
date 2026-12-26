@@ -13,6 +13,7 @@ static int   s_full, s_kept_full;
 static int   s_fps, s_kept_fps;
 static int   s_shakes = 1, s_kept_shakes = 1;
 static int   s_second = 1, s_kept_second = 1;
+static int   s_scenery = 1, s_kept_scenery = 1;
 static int   s_fov_changed;             /* by the player: --fov alone changes nothing in the file */
 static int   s_opened;
 static int   s_w = 960, s_h = 544;
@@ -38,6 +39,8 @@ void os_view_init(void)
                 s_shakes = atoi(value) != 0;
             else if (!strcmp(key, "second_screen"))
                 s_second = atoi(value) != 0;
+            else if (!strcmp(key, "far_scenery"))
+                s_scenery = atoi(value) != 0;
         }
         fclose(f);
     }
@@ -46,6 +49,7 @@ void os_view_init(void)
     s_kept_fps = s_fps;
     s_kept_shakes = s_shakes;
     s_kept_second = s_second;
+    s_kept_scenery = s_scenery;
     if (os_args.fov > 0)
         s_fov = os_args.fov;
     if (os_args.win_w) {
@@ -93,22 +97,25 @@ int   os_view_vibration(void) { return s_shakes; }
 void  os_view_set_vibration(int on) { s_shakes = on; }
 int   os_view_second(void) { return s_second; }
 void  os_view_set_second(int on) { s_second = on; }
+int   os_far_scenery(void) { return s_scenery; }
+void  os_view_set_scenery(int on) { s_scenery = on; }
 
 void os_view_save(void)
 {
-    char path[1200], b[768];
+    char path[1200], b[1024];
     float fov = s_fov_changed ? s_fov : s_kept_fov;
     int full = s_opened && !os_args.fullscreen ? host_window_is_fullscreen() : s_kept_full, n;
     if (fov == s_kept_fov && full == s_kept_full && s_fps == s_kept_fps && s_shakes == s_kept_shakes &&
-        s_second == s_kept_second)
+        s_second == s_kept_second && s_scenery == s_kept_scenery)
         return;
     n = snprintf(b, sizeof b, "# Ridge Racer: settings. The keys are in keys.cfg.\n\n"
                               "# The field of view, as a multiple of the original's.\nfov = %.4f\n\n"
                               "# 1: the window opens in full screen.\nfullscreen = %d\n\n"
                               "# 1: the pictures a second are shown.\nfps = %d\n\n"
                               "# 1: controllers and phones vibrate.\nvibration = %d\n\n"
-                              "# 1: a second screen, where there is one, shows the race's display.\nsecond_screen = %d\n",
-                 (double)fov, full, s_fps, s_shakes, s_second);
+                              "# 1: a second screen, where there is one, shows the race's display.\nsecond_screen = %d\n\n"
+                              "# 1: scenery is drawn before it would pop up in a race; 0: as in the original.\nfar_scenery = %d\n",
+                 (double)fov, full, s_fps, s_shakes, s_second, s_scenery);
     settings_path(path);
     host_write_file(path, b, (size_t)n);
     s_kept_fov = fov;
@@ -116,6 +123,7 @@ void os_view_save(void)
     s_kept_fps = s_fps;
     s_kept_shakes = s_shakes;
     s_kept_second = s_second;
+    s_kept_scenery = s_scenery;
 }
 
 /* ---- the second screen (rr_os.h) ---- */

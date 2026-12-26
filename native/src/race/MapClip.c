@@ -6,6 +6,7 @@
 #include "race/MapClip.h"
 #include "race/MapManager.h"
 #include "race/RenderInit.h"
+#include "race/Scenery.h"
 #include "rr/rr_os.h"
 #include "sequence/RaceView.h"
 
@@ -133,6 +134,30 @@ static const EventBand *PutBands(CMapClip *self, const EventBand *band, float li
     return band;
 }
 
+/* Lists the pieces of an object that are in view, those that far scenery adds first: they are the farther ones, and soft
+   edges want what is behind them drawn before. */
+static void PutFar(CMapClip *self, const CourseObject *o, int32_t obj, const uint8_t *mark)
+{
+    int begun = 0;
+    Vec4 s;
+
+    for (int which = SCENERY_ADDED; SCENERY_OWN <= which; which--)
+        for (int32_t i = 0; o->loaded && i < o->nBoxes; i++) {
+            if (mark[i] != which)
+                continue;
+            PieceSphere(o, i, &s);
+            if (!CMapClip_InView(self, &s))
+                continue;
+            if (!begun) {
+                begun = 1;
+                if (self->mark < 0 && 3001.0f <= o->dist)
+                    PutMark(self, 0, CLIP_COURSE);
+                Put2(self, CLIP_OBJECT, obj);
+            }
+            CMapClip_Put(self, i);
+        }
+}
+
 /* @from 0x0d55ec
    Builds the list for a cell of the grid: the objects drawn whole, those drawn piece by piece, then the
    course's own in their order, each with the pieces that the cell's runs name and that are in view. The
@@ -146,6 +171,7 @@ void CMapClip_Build(CMapClip *self, int32_t cell, RaceView *view)
     const uint8_t *run = group->runs[cell];
     int32_t n = 0;
     int32_t prev = -1;
+    const uint8_t *far = ev->group == 0 && Scenery_On() ? Scenery_FromCell(cell) : NULL;
     Vec4 s;
 
     (void)view;
@@ -202,6 +228,11 @@ void CMapClip_Build(CMapClip *self, int32_t cell, RaceView *view)
             CMapClip_Put(self, CLIP_COURSE);
         }
         prev = o->type;
+        if (far) {
+            PutFar(self, o, obj, far);
+            far += o->nBoxes;
+            continue;
+        }
         if (*run != 255) {
             if (self->mark < 0 && 3001.0f <= o->dist)
                 PutMark(self, 0, CLIP_COURSE);

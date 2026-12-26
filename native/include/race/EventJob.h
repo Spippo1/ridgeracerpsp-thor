@@ -54,6 +54,7 @@ EVENT_HANDLER(CEvent34);        /* cows that cross as the camera nears (CUshiWor
 extern RaceView *g_eventView;
 extern EventList *g_eventShade;
 extern int32_t g_eventMode;
+extern int g_eventAnyDistance;              /* the event being scored is drawn beyond its object's radius too */
 extern Matrix g_eventViewTranspose;         /* the camera's turn undone */
 extern Matrix g_eventBillboardMatrix;       /* the same, facing the camera */
 void BeginEventFrame(RaceView *view, EventList *shade, int32_t mode);
