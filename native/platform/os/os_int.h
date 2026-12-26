@@ -32,6 +32,7 @@ int  os_focused(void);
 
 /* ---- main.c ---- */
 void os_shutdown(void);             /* sound, drawing and window closed */
+int  os_shot_near(int ticks);        /* it wants one of the next ticks */
 int  os_shot_due(void);             /* --screenshot wants the tick just drawn */
 void os_stats_print(void);          /* RR_STATS=1 */
 void os_after_tick(void);           /* --screenshot and --frames */
@@ -46,6 +47,9 @@ int  os_view_fps(void);             /* the setting: pictures a second are shown 
 void os_view_set_fps(int on);
 int  os_view_vibration(void);       /* the setting: what os_rumble says is felt */
 void os_view_set_vibration(int on);
+int  os_view_has_second(void);      /* the device has a second screen now */
+int  os_view_second(void);          /* the setting: a second screen shows the race's display */
+void os_view_set_second(int on);
 int  os_fps(void);                  /* pictures shown in the last second (os.c) */
 void os_view_save(void);            /* writes what the player has changed */
 

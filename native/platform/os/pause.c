@@ -18,8 +18,8 @@
 /* ---- texts: English, French, Spanish, German, Italian ---- */
 enum {
     T_PAUSE, T_CONTROLS, T_DRIVING, T_MENUS, T_PRESS, T_RESUME, T_RESTART, T_LEAVE, T_DEFAULTS, T_FULL, T_WINDOW, T_FPS,
-    T_SHAKES, T_TITLE, T_QUIT, T_ON, T_OFF, T_YES, T_NO, T_FOV, H_RESUME, H_RESTART, H_LEAVE, H_DEFAULTS, H_FULL, H_WINDOW, H_FPS,
-    H_SHAKES, H_TITLE, H_QUIT, H_CONTROL, H_WAIT, H_WAIT_PAD, Q_RESTART, Q_LEAVE, Q_TITLE, Q_QUIT, Q_RACE_LOST, Q_LOST, N_CONNECT, N_CONNECT2, T_CHOOSE, T_BACK, TEXTS
+    T_SHAKES, T_SECOND, T_TITLE, T_QUIT, T_ON, T_OFF, T_YES, T_NO, T_FOV, H_RESUME, H_RESTART, H_LEAVE, H_DEFAULTS, H_FULL, H_WINDOW, H_FPS,
+    H_SHAKES, H_SECOND, H_TITLE, H_QUIT, H_CONTROL, H_WAIT, H_WAIT_PAD, Q_RESTART, Q_LEAVE, Q_TITLE, Q_QUIT, Q_RACE_LOST, Q_LOST, N_CONNECT, N_CONNECT2, T_CHOOSE, T_BACK, TEXTS
 };
 static const char *const k_text[TEXTS][5] = {
     [T_PAUSE]    = { "PAUSE", "PAUSE", "PAUSA", "PAUSE", "PAUSA" },
@@ -36,6 +36,7 @@ static const char *const k_text[TEXTS][5] = {
     [T_WINDOW]   = { "WINDOWED", "FENÊTRE", "VENTANA", "FENSTER", "FINESTRA" },
     [T_FPS]      = { "FPS COUNTER", "COMPTEUR FPS", "CONTADOR FPS", "FPS-ANZEIGE", "CONTATORE FPS" },
     [T_SHAKES]   = { "VIBRATION", "VIBRATIONS", "VIBRACIÓN", "VIBRATION", "VIBRAZIONE" },
+    [T_SECOND]   = { "SECOND SCREEN", "SECOND ÉCRAN", "SEGUNDA PANTALLA", "ZWEITER BILDSCHIRM", "SECONDO SCHERMO" },
     [T_TITLE]    = { "QUIT TO TITLE", "ÉCRAN TITRE", "IR AL TÍTULO", "ZUM TITELBILD", "TORNA AL TITOLO" },
     [T_QUIT]     = { "QUIT GAME", "QUITTER LE JEU", "SALIR DEL JUEGO", "SPIEL BEENDEN", "ESCI DAL GIOCO" },
     [T_ON]       = { "ON", "OUI", "SÍ", "EIN", "SÌ" },
@@ -63,6 +64,11 @@ static const char *const k_text[TEXTS][5] = {
     [H_SHAKES]   = { "Feel crashes, drifts and nitrous.", "Ressentir les chocs, les dérapages et la nitro.",
                      "Sentir los choques, los derrapes y el nitro.", "Stöße, Drifts und Nitro spüren.",
                      "Senti gli urti, le derapate e il nitro." },
+    [H_SECOND]   = { "Show the map, times and speed of a race on the other screen.",
+                     "Afficher la carte, les temps et la vitesse sur l'autre écran.",
+                     "Mostrar el mapa, los tiempos y la velocidad en la otra pantalla.",
+                     "Karte, Zeiten und Tempo auf dem anderen Bildschirm zeigen.",
+                     "Mostra mappa, tempi e velocità sull'altro schermo." },
     [H_TITLE]    = { "Leave this and go to the title screen.", "Quitter et revenir à l'écran titre.",
                      "Dejar esto e ir a la pantalla de título.", "Hier aufhören und zum Titelbild gehen.",
                      "Lascia tutto e vai alla schermata del titolo." },
@@ -126,7 +132,7 @@ static const char *const k_act[OS_ACTS][5] = {
 };
 
 /* ---- the state ---- */
-enum { ROW_RESUME, ROW_RESTART, ROW_LEAVE, ROW_DEFAULTS, ROW_FULL, ROW_FPS, ROW_SHAKES, ROW_TITLE, ROW_QUIT, ROWS };
+enum { ROW_RESUME, ROW_RESTART, ROW_LEAVE, ROW_DEFAULTS, ROW_FULL, ROW_FPS, ROW_SHAKES, ROW_SECOND, ROW_TITLE, ROW_QUIT, ROWS };
 enum { IN_PANEL, IN_FIRST, IN_SECOND };         /* where the cursor is: the panel, or a column of the controls */
 enum { SECOND = OS_ACT_UP, DRIVE_ROWS = SECOND, MENU_ROWS = OS_ACTS - SECOND };
 
@@ -171,6 +177,8 @@ static void rows_now(void)
     s_row[s_rows++] = ROW_FPS;
     if (os_rumble_can())
         s_row[s_rows++] = ROW_SHAKES;
+    if (os_view_has_second())
+        s_row[s_rows++] = ROW_SECOND;
     if (!os_title_shown())
         s_row[s_rows++] = ROW_TITLE;
     if (!HOST_MOBILE)
@@ -312,6 +320,9 @@ static void choose(void)
         break;
     case ROW_FPS:
         os_view_set_fps(!os_view_fps());
+        break;
+    case ROW_SECOND:
+        os_view_set_second(!os_view_second());
         break;
     case ROW_SHAKES:
         os_view_set_vibration(!os_view_vibration());
@@ -674,14 +685,14 @@ static void draw_panel(GfxList *l)
 {
     int i;
     for (i = 0; i < s_rows; i++) {
-        static const int name[ROWS] = { T_RESUME, T_RESTART, T_LEAVE, T_DEFAULTS, T_FULL, T_FPS, T_SHAKES, T_TITLE, T_QUIT };
+        static const int name[ROWS] = { T_RESUME, T_RESTART, T_LEAVE, T_DEFAULTS, T_FULL, T_FPS, T_SHAKES, T_SECOND, T_TITLE, T_QUIT };
         int row = s_row[i], here = s_in == IN_PANEL && s_at == i;
         GfxColor c = here ? WHITE : BLACK;
         Box b = panel_box(i);
         b.x0 = s_l.safe.x0 + (s_l.tall ? 16 : 7);
         b.x1 = s_l.tall ? s_l.safe.x1 - 16 : b.x1 - 7;
-        if (row == ROW_FPS || row == ROW_SHAKES) {
-            int on = row == ROW_FPS ? os_view_fps() : os_view_vibration();
+        if (row == ROW_FPS || row == ROW_SHAKES || row == ROW_SECOND) {
+            int on = row == ROW_FPS ? os_view_fps() : row == ROW_SECOND ? os_view_second() : os_view_vibration();
             text_in(l, b, s_l.text, 1, here ? WHITE : on ? RED : 0xff686868u, say(on ? T_ON : T_OFF));
             b.x1 -= s_l.text * 2.6f;
         }
@@ -742,7 +753,7 @@ static void draw_touch(GfxList *l)
 
 static void draw_foot(GfxList *l)
 {
-    static const int help[ROWS] = { H_RESUME, H_RESTART, H_LEAVE, H_DEFAULTS, H_FULL, H_FPS, H_SHAKES, H_TITLE, H_QUIT };
+    static const int help[ROWS] = { H_RESUME, H_RESTART, H_LEAVE, H_DEFAULTS, H_FULL, H_FPS, H_SHAKES, H_SECOND, H_TITLE, H_QUIT };
     Box b = { s_l.window.x0, s_l.foot, s_l.window.x1, s_l.window.y1 };
     int t = s_wait ? os_touch_screen() ? H_WAIT_PAD : H_WAIT : s_in != IN_PANEL ? H_CONTROL : help[s_row[s_at]];
     float right = s_l.safe.x1 - 7, keys = 0;

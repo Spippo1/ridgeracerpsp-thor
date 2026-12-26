@@ -7,6 +7,7 @@ import android.annotation.TargetApi;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.content.res.AssetManager;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -29,6 +30,7 @@ import android.os.Vibrator;
 import android.os.VibratorManager;
 import android.provider.Settings;
 import android.text.InputType;
+import android.util.Log;
 import android.view.Display;
 import android.view.DisplayCutout;
 import android.view.HapticFeedbackConstants;
@@ -49,6 +51,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import java.io.File;
+import java.io.IOException;
 import java.util.Collections;
 
 public final class GameActivity extends Activity
@@ -117,10 +120,24 @@ public final class GameActivity extends Activity
 
         String user = Settings.Global.getString(getContentResolver(), Settings.Global.DEVICE_NAME);
         File outside = getExternalFilesDir(null);
-        nativeStart(getApplicationContext().getAssets(), getIntent().getStringExtra("args"),
+        nativeStart(data(), getIntent().getStringExtra("args"),
                     getFilesDir().getPath(), (outside != null ? outside : getFilesDir()).getPath(),
                     getResources().getConfiguration().getLocales().get(0).toLanguageTag(),
                     user != null && !user.isEmpty() ? user : Build.MODEL);
+    }
+
+    /* Where rrdata.bin is: in this package, or, in a build that has none, in the game's own that is installed beside it. */
+    private AssetManager data() {
+        AssetManager own = getApplicationContext().getAssets();
+        for (String at : new String[] { null, "com.strutb.ridgeracer" })
+            try {
+                AssetManager a = at == null ? own : createPackageContext(at, 0).getAssets();
+                a.openFd("rrdata.bin").close();
+                return a;
+            } catch (IOException | PackageManager.NameNotFoundException e) {
+                Log.i("ridgeracer", "no data in " + (at == null ? getPackageName() : at));
+            }
+        return own;                             /* the game says what is missing */
     }
 
     @Override

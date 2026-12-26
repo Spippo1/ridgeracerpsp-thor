@@ -1,5 +1,6 @@
 /* Graphics.c: the state a frame starts with, drawing into other targets, and the end of a tick. */
 #include <math.h>
+#include "race/RacePanel.h"
 #include "rr/rr_os.h"
 #include "rr/rr_view.h"
 #include "system/Graphics.h"
@@ -122,6 +123,7 @@ void WaitGraphics(void)
    The end of a tick: its list is complete, and the next begins with the next sixtieth. */
 void FlipFrame(void)
 {
+    RacePanel_EndTick();
     os_present();
     os_frame_wait();
 }

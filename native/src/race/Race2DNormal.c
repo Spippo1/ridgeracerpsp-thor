@@ -8,6 +8,7 @@
 #include "race/CarData.h"
 #include "race/DiscDisplayList.h"
 #include "race/Race2DPieces.h"
+#include "race/RacePanel.h"
 #include "race/SpeedUnit.h"
 #include "sequence/InfoBase.h"
 #include "sequence/PauseMenuName.h"
@@ -165,7 +166,39 @@ int32_t CRace2DNormal_Step(CRace2DBase *self)
 typedef struct QuadPlace {
     const void *owner;
     int32_t anchor;
+    int32_t panel;                      /* its place on the second screen (RacePanel.h), 0: none */
+    C2DDecorationBase *map;             /* it is the map's picture, of this piece */
 } QuadPlace;
+
+/* The sprites that have a place on the second screen, there. */
+static void DrawOnPanel(GfxList *l, SwgPlayer *movie, const QuadPlace *place)
+{
+    SwgDrawState state;
+    int32_t at = 0;
+
+    for (int32_t i = 0; i < movie->quadCount; i++)      /* the map lies under all */
+        if (place[i].map)
+            RacePanel_DrawMap(l, place[i].map);
+    SwgBeginQuadState(&state);
+    for (int32_t i = 0; i < movie->quadCount; i++) {
+        const SwgQuad *q = &movie->quads[i];
+
+        if ((!q->visible && !q->mask) || !place[i].panel || place[i].map)
+            continue;
+        if (place[i].panel != at) {
+            at = place[i].panel;
+            RacePanel_GoTo(l, at);
+        }
+        gfx_object(l, place[i].owner, 0);
+        if (q->visible)
+            SwgWriteQuad(l, &state, q, movie->textures);
+        else if (q->mask == 1)
+            WriteDiscMask(l);
+        else if (q->mask == 2)
+            EndDiscMask(l);
+    }
+    SwgEndQuadState();
+}
 
 /* The panel's sprites, each by the edge its piece sits at. (The original draws them all in one go with
    MovieDrawEntries, on a screen of one size.) */
@@ -175,12 +208,13 @@ static void DrawPanel(SwgPlayer *movie, C2DList *list)
     SwgDrawState state;
     QuadPlace *place;
     int32_t anchor = -1;
+    bool second;
 
     if (!movie->quads || movie->quadCount <= 0)
         return;
     place = gfx_frame_alloc((size_t)movie->quadCount * sizeof *place);
     for (int32_t i = 0; i < movie->quadCount; i++)
-        place[i] = (QuadPlace){ NULL, GFX_ANCHOR_CENTRE };
+        place[i] = (QuadPlace){ NULL, GFX_ANCHOR_CENTRE, movie->quads[i].mask ? RacePanel_PlaceOf(NULL, 0) : 0, NULL };
     for (int32_t p = 0; list && p < list->count; p++) {
         C2DDecorationBase *piece = list->piece[p];
         int32_t n = piece ? piece->vt->SpriteCount(piece) : 0;
@@ -190,15 +224,21 @@ static void DrawPanel(SwgPlayer *movie, C2DList *list)
 
             if (q >= 0 && q < movie->quadCount)
                 place[q] = (QuadPlace){ C2DDecorationBase_GetSpriteOwner(piece, i),
-                                        C2DDecorationBase_GetSpriteAnchor(piece, i) };
+                                        C2DDecorationBase_GetSpriteAnchor(piece, i), RacePanel_PlaceOf(piece, i),
+                                        RacePanel_IsMapPicture(piece, i) ? piece : NULL };
         }
     }
 
+    second = RacePanel_Begin(l);
+    if (second) {
+        DrawOnPanel(l, movie, place);
+        RacePanel_End(l);
+    }
     SwgBeginQuadState(&state);
     for (int32_t i = 0; i < movie->quadCount; i++) {
         const SwgQuad *q = &movie->quads[i];
 
-        if (!q->visible && !q->mask)
+        if ((!q->visible && !q->mask) || (second && place[i].panel))
             continue;
         if (place[i].anchor != anchor) {
             anchor = place[i].anchor;

@@ -40,6 +40,14 @@ static int shot_at(int tick)
 
 int os_shot_due(void) { return shot_at(s_ticks + 1); }
 
+int os_shot_near(int ticks)
+{
+    for (int i = 1; i <= ticks; i++)
+        if (shot_at(s_ticks + i))
+            return 1;
+    return 0;
+}
+
 void os_after_tick(void)
 {
     s_ticks++;
@@ -56,6 +64,14 @@ void os_after_tick(void)
         if (!px || !os_png_write(file, px, w, h))
             fprintf(stderr, "ridgeracer: no picture written to %s\n", file);
         free(px);
+        px = rdr_read_panel(&w, &h);            /* the second screen's beside it */
+        if (px) {
+            char *dot = strrchr(file, '.');
+            if (dot && strlen(file) + 8 < sizeof file)
+                snprintf(dot, sizeof file - (size_t)(dot - file), "-panel.png");
+            os_png_write(file, px, w, h);
+            free(px);
+        }
         if (!os_args.frames && !number)
             os_request_quit();
     }

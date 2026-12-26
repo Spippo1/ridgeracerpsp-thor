@@ -419,6 +419,14 @@ void os_frame_wait(void)
     if (s_quit) {
         s_due = s_show;                 /* the game's last frames go by at once */
     } else if (os_args.fast) {
+        /* RR_SCALE_SHOT: the scale of the pictures that --screenshot wants and of the few before them; RR_SCALE is
+           then that of the others (runs without a window, on a slow renderer) */
+        const char *shot = getenv("RR_SCALE_SHOT");
+        static char small[32];
+        if (shot && !small[0])
+            snprintf(small, sizeof small, "%s", getenv("RR_SCALE") ? getenv("RR_SCALE") : "0.5");
+        if (shot)
+            setenv("RR_SCALE", os_shot_near(4) ? shot : small, 1);
         gfx_present(1.0f);
         count_fps((double)now_ns());
     } else if (fresh && os_shot_due()) {

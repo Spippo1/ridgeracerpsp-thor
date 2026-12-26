@@ -12,6 +12,7 @@ static float s_fov = 1.0f, s_kept_fov = 1.0f;   /* in use; as the file has it */
 static int   s_full, s_kept_full;
 static int   s_fps, s_kept_fps;
 static int   s_shakes = 1, s_kept_shakes = 1;
+static int   s_second = 1, s_kept_second = 1;
 static int   s_fov_changed;             /* by the player: --fov alone changes nothing in the file */
 static int   s_opened;
 static int   s_w = 960, s_h = 544;
@@ -35,6 +36,8 @@ void os_view_init(void)
                 s_fps = atoi(value) != 0;
             else if (!strcmp(key, "vibration"))
                 s_shakes = atoi(value) != 0;
+            else if (!strcmp(key, "second_screen"))
+                s_second = atoi(value) != 0;
         }
         fclose(f);
     }
@@ -42,6 +45,7 @@ void os_view_init(void)
     s_kept_full = s_full;
     s_kept_fps = s_fps;
     s_kept_shakes = s_shakes;
+    s_kept_second = s_second;
     if (os_args.fov > 0)
         s_fov = os_args.fov;
     if (os_args.win_w) {
@@ -87,23 +91,53 @@ int   os_view_fps(void) { return s_fps; }
 void  os_view_set_fps(int on) { s_fps = on; }
 int   os_view_vibration(void) { return s_shakes; }
 void  os_view_set_vibration(int on) { s_shakes = on; }
+int   os_view_second(void) { return s_second; }
+void  os_view_set_second(int on) { s_second = on; }
 
 void os_view_save(void)
 {
-    char path[1200], b[512];
+    char path[1200], b[768];
     float fov = s_fov_changed ? s_fov : s_kept_fov;
     int full = s_opened && !os_args.fullscreen ? host_window_is_fullscreen() : s_kept_full, n;
-    if (fov == s_kept_fov && full == s_kept_full && s_fps == s_kept_fps && s_shakes == s_kept_shakes)
+    if (fov == s_kept_fov && full == s_kept_full && s_fps == s_kept_fps && s_shakes == s_kept_shakes &&
+        s_second == s_kept_second)
         return;
     n = snprintf(b, sizeof b, "# Ridge Racer: settings. The keys are in keys.cfg.\n\n"
                               "# The field of view, as a multiple of the original's.\nfov = %.4f\n\n"
                               "# 1: the window opens in full screen.\nfullscreen = %d\n\n"
                               "# 1: the pictures a second are shown.\nfps = %d\n\n"
-                              "# 1: controllers and phones vibrate.\nvibration = %d\n", (double)fov, full, s_fps, s_shakes);
+                              "# 1: controllers and phones vibrate.\nvibration = %d\n\n"
+                              "# 1: a second screen, where there is one, shows the race's display.\nsecond_screen = %d\n",
+                 (double)fov, full, s_fps, s_shakes, s_second);
     settings_path(path);
     host_write_file(path, b, (size_t)n);
     s_kept_fov = fov;
     s_kept_full = full;
     s_kept_fps = s_fps;
     s_kept_shakes = s_shakes;
+    s_kept_second = s_second;
 }
+
+/* ---- the second screen (rr_os.h) ---- */
+static int panel_pixels(int *w, int *h)
+{
+    *w = *h = 0;
+#ifdef __ANDROID__
+    host_panel_pixels(w, h);
+#else
+    {
+        const char *e = getenv("RR_PANEL");     /* a run without a window (rdr_vulkan.c) */
+        if (!e || sscanf(e, "%dx%d", w, h) != 2)
+            *w = *h = 0;
+    }
+#endif
+    return *w > 0 && *h > 0;
+}
+
+int os_view_has_second(void)
+{
+    int w, h;
+    return panel_pixels(&w, &h);
+}
+
+int os_panel_size(int *w, int *h) { return s_second && panel_pixels(w, h); }

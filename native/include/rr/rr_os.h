@@ -120,6 +120,8 @@ void os_touch_driving(int manual);
 void os_touch_nitrous(const float level[3]);
 /* The race has something at the middle of the upper edge, down to y of its 272 (each tick): pause and view go below. */
 void os_touch_below(float y);
+/* The device's second screen in real pixels (race/RacePanel.h); 0 when there is none or it is turned off. */
+int os_panel_size(int *w, int *h);
 /* A tap that no one has taken yet this tick, in the game's 480 x 272 (rr_view.h: also beyond its edges); 1 when there
    is one. Whoever knows what lies there takes it and acts. One that nobody takes presses OS_PAD_CROSS. */
 int  os_touch_tap(float *x, float *y);

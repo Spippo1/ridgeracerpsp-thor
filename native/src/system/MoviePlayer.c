@@ -127,8 +127,10 @@ void CMoviePlayer_Init(CMoviePlayer *self, const char *name, int sound)
     }
     if (CMoviePlayer_Start(self, name) == -1)
         g_movieError = 1;
-    if (g_movieError)
+    if (g_movieError) {
         g_moviePhase = PHASE_FINISHED;
+        g_movieFramesPlayed = 30;       /* the main menu lets none end before (CMainMenu_StepMovie) */
+    }
 }
 
 /* The picture, whole and as large as the window allows; what is left of the window is black. */

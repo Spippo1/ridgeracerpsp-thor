@@ -2742,6 +2742,8 @@ static void panel_begin(void)
     int w, h;
 
     s_panel.ready = e && sscanf(e, "%dx%d", &w, &h) == 2 && w > 0 && h > 0;
+    if (s_panel.ready && getenv("RR_SCALE_SHOT") && getenv("RR_SCALE"))      /* (os.c: only what is looked at) */
+        s_panel.ready = !strcmp(getenv("RR_SCALE_SHOT"), getenv("RR_SCALE"));
     if (s_panel.ready) {
         s_panel_pw = w;
         s_panel_ph = h;
