@@ -10,10 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "race/FadeSequence.h"
 #include "race/MapManager.h"
 #include "race/Race2DParts.h"
 #include "race/Race2DPieces.h"
+#include "race/ScreenFade.h"
 #include "rr/rr_os.h"
+#include "sequence/InfoBase.h"
 
 enum { PANEL_W = 310, PANEL_H = 270 };
 
@@ -44,7 +47,10 @@ static const Layout s_layout[] = {
 };
 static const Layout *s_now = &s_layout[1];
 
-static GfxTarget *s_target;
+static GfxTarget *s_target;             /* what this tick draws, */
+static GfxTarget *s_before;             /* and the tick before drew: they take turns */
+static uint32_t s_losses;
+static bool s_whole;                    /* s_before has a picture */
 static float s_k, s_ox, s_oy;           /* the layout in the target */
 static bool s_drawn;                    /* in this tick */
 
@@ -145,6 +151,40 @@ static void DrawBackground(GfxList *l)
         }
 }
 
+/* The nitrous: what the race's picture gets from it (ScreenFade.c), here of the second screen's own picture: the one before,
+   drawn larger from the middle, more of it towards the edges. The display is drawn over it, so that it can be read, and
+   leaves its light behind. The original brightens by a grey; on this dark ground it is the blue of the flame. */
+static void DrawNitrous(GfxList *l)
+{
+    const float w = s_target->w, h = s_target->h, cx = w * 0.5f, cy = h * 0.42f;
+    const float x = (float)g_fadeInset / 240.0f, y = (float)g_fadeInset / 200.0f;
+    enum { SIDE = 6, RIM = 4 * SIDE };
+    GfxVtx *v;
+
+    if (!s_whole || g_fadeSequence.state == 0 || g_fadeLevel <= 0 || !g_raceInfo || g_raceInfo->replay)
+        return;
+    gfx_enable(l, GFX_TEXTURE);
+    gfx_tex_filter(l, GFX_LINEAR, GFX_LINEAR);
+    gfx_tex_wrap(l, 1, 1);
+    gfx_tex_func(l, GFX_TF_ADD, 0);
+    gfx_texture_target(l, s_before);
+    v = gfx_vtx(RIM + 2);
+    v[0] = (GfxVtx){ .x = cx, .y = cy, .u = cx, .v = cy,
+                     .color = GFX_RGBA(6, 16, 36, g_fadeLevel < g_fadeCentreAlpha ? g_fadeLevel : g_fadeCentreAlpha) };
+    for (int32_t i = 0; i <= RIM; i++) {
+        float t = (float)(i % SIDE) / SIDE;
+        int32_t side = i / SIDE % 4;
+        float px = side == 0 ? t * w : side == 1 ? w : side == 2 ? (1 - t) * w : 0;
+        float py = side == 0 ? 0 : side == 1 ? t * h : side == 2 ? h : (1 - t) * h;
+
+        v[1 + i] = (GfxVtx){ .x = px, .y = py, .u = px + (cx - px) * x, .v = py + (cy - py) * y,
+                             .color = GFX_RGBA(6, 16, 36, g_fadeLevel) };
+    }
+    gfx_draw_2d(l, GFX_TRIANGLE_FAN, GFX_V_COLOR | GFX_V_UV, v, RIM + 2);
+    gfx_tex_func(l, GFX_TF_MODULATE, 1);
+    gfx_disable(l, GFX_TEXTURE);
+}
+
 /* The target at the size of the screen there is, everything in it anew. */
 static bool Open(GfxList *l)
 {
@@ -153,20 +193,34 @@ static bool Open(GfxList *l)
     if (!os_panel_size(&w, &h)) {
         if (s_target) {
             gfx_target_free(s_target);
-            s_target = NULL;
+            gfx_target_free(s_before);
+            s_target = s_before = NULL;
         }
         return false;
     }
     gw = (PANEL_H * w + h / 2) / h;
     if (!s_target || s_target->w != gw) {
         gfx_target_free(s_target);
+        gfx_target_free(s_before);
         s_target = gfx_target_new_panel(gw, PANEL_H, 1);
-        gfx_panel(s_target);
+        s_before = gfx_target_new_panel(gw, PANEL_H, 1);
+        s_whole = false;
         s_k = fminf((float)gw / PANEL_W, 1.0f);
         s_ox = ((float)gw - PANEL_W * s_k) * 0.5f;
         s_oy = (PANEL_H - PANEL_H * s_k) * 0.5f;
         if (getenv("RR_LAYOUT"))
             s_now = &s_layout[atoi(getenv("RR_LAYOUT")) % RR_COUNT(s_layout)];
+    }
+    {
+        GfxTarget *t = s_before;
+
+        s_before = s_target;
+        s_target = t;
+        gfx_panel(s_target);
+    }
+    if (s_losses != gfx_target_losses()) {
+        s_losses = gfx_target_losses();
+        s_whole = false;
     }
     gfx_target(l, s_target);
     gfx_place(l, 1, 0, 1, 0);
@@ -174,6 +228,8 @@ static bool Open(GfxList *l)
     PlainState(l);
     gfx_clear(l, GFX_CLEAR_COLOR | GFX_CLEAR_STENCIL | GFX_CLEAR_DEPTH, 0, 0, 0);
     DrawBackground(l);
+    DrawNitrous(l);
+    s_whole = true;
     return true;
 }
 

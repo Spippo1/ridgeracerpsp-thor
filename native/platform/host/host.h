@@ -145,6 +145,11 @@ void host_touch_feedback(void);
 /* host_pad_rumble with the phone's own motor in place of a controller's; and whether it has one */
 void host_phone_rumble(float heavy, float light);
 int  host_phone_can_rumble(void);
+#ifdef __ANDROID__
+/* the lights round a handheld's sticks: 0xRRGGBB, or -1 for what the system shows; and whether there are any (lights.c) */
+void host_lights(int rgb);
+int  host_lights_can(void);
+#endif
 #endif
 
 #ifdef __ANDROID__

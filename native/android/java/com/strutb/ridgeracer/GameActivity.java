@@ -83,6 +83,7 @@ public final class GameActivity extends Activity
     private static GameActivity now;            /* main thread only */
     private static WifiManager.MulticastLock multicast;
     private static volatile boolean motor;      /* the phone has one */
+    private static volatile StickLights lights;
 
     private Screen screen;
     private SecondScreen second;                /* null: the device has one screen */
@@ -98,6 +99,8 @@ public final class GameActivity extends Activity
         super.onCreate(state);
         now = this;
         motor = getSystemService(Vibrator.class).hasVibrator();
+        if (lights == null)
+            lights = new StickLights(getApplicationContext());
         Window w = getWindow();
         w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         w.setFormat(PixelFormat.RGBA_8888);
@@ -144,6 +147,7 @@ public final class GameActivity extends Activity
     protected void onResume() {
         super.onResume();
         fullScreen();
+        lights.back();
         second = SecondScreen.keep(second, this, display());
         audioFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
             .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
@@ -155,6 +159,7 @@ public final class GameActivity extends Activity
 
     @Override
     protected void onPause() {
+        lights.leave();                         /* before anything else: the process may be ended after this */
         nativeResumed(false);
         if (audioFocus != null)
             getSystemService(AudioManager.class).abandonAudioFocusRequest(audioFocus);
@@ -648,6 +653,15 @@ public final class GameActivity extends Activity
 
     static boolean hasMotor() {
         return motor;
+    }
+
+    /* The lights round the sticks (StickLights.java): 0xRRGGBB, or -1 for the system's own. */
+    static void lights(int rgb) {
+        lights.show(rgb);
+    }
+
+    static int haveLights() {
+        return lights.can();
     }
 
     /* The motors of a controller, or of the phone (-1): the heavy and the light one, 0 to 1, for ms at the most. */

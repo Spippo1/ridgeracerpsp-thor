@@ -40,7 +40,7 @@ static pthread_cond_t s_news;           /* something below has changed; on the m
 
 static JavaVM *s_vm;
 static jclass s_java;                   /* GameActivity, and its static methods */
-static struct { jmethodID text, tap, rumble, motor, message, multicast, ended; } s_call;
+static struct { jmethodID text, tap, rumble, motor, lights, haveLights, message, multicast, ended; } s_call;
 static AAssetManager *s_assets;
 static char s_files[512], s_outside[512], s_locale[64], s_user[128], s_args[8192];
 
@@ -581,6 +581,19 @@ int host_phone_can_rumble(void)
     return env && (*env)->CallStaticBooleanMethod(env, s_java, s_call.motor);
 }
 
+void host_lights(int rgb)
+{
+    JNIEnv *env = host_android_env();
+    if (env)
+        (*env)->CallStaticVoidMethod(env, s_java, s_call.lights, (jint)rgb);
+}
+
+int host_lights_can(void)
+{
+    JNIEnv *env = host_android_env();
+    return env ? (*env)->CallStaticIntMethod(env, s_java, s_call.haveLights) : 0;
+}
+
 /* host_posix.c: a socket has joined a group, or the last such one is closed */
 void host_android_multicast(int on)
 {
@@ -971,6 +984,8 @@ JAVA(void, nativeStart)(JNIEnv *env, jclass cls, jobject assets, jstring args, j
     s_call.tap = (*env)->GetStaticMethodID(env, cls, "tap", "()V");
     s_call.rumble = (*env)->GetStaticMethodID(env, cls, "rumble", "(IFFI)V");
     s_call.motor = (*env)->GetStaticMethodID(env, cls, "hasMotor", "()Z");
+    s_call.lights = (*env)->GetStaticMethodID(env, cls, "lights", "(I)V");
+    s_call.haveLights = (*env)->GetStaticMethodID(env, cls, "haveLights", "()I");
     s_call.message = (*env)->GetStaticMethodID(env, cls, "message", "(Ljava/lang/String;Ljava/lang/String;)V");
     s_call.multicast = (*env)->GetStaticMethodID(env, cls, "multicast", "(Z)V");
     s_call.ended = (*env)->GetStaticMethodID(env, cls, "ended", "()V");

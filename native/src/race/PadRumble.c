@@ -36,7 +36,7 @@ static float Length(const Vec4 *v) { return sqrtf(v->x * v->x + v->y * v->y + v-
 
 /* A hit of this tick, 0 none, else 0.6 to 1: from the speed at which the camera starts to shake, up to where it
    shakes most. */
-static float HitStrength(const CCarBufferPSP *c)
+float CarHitStrength(const CCarBufferPSP *c)
 {
     float wall = c->hitKind ? Length(&c->wallPush) : 0.0f;
     float car = c->carHit ? Length(&c->pushSum) : 0.0f;
@@ -98,7 +98,7 @@ void StepPadRumble(void)
     c = &car->base;
 
     /* A hit runs out before the next one counts, unless that is a good deal harder. */
-    x = HitStrength(c);
+    x = CarHitStrength(c);
     if (s_feel.hit <= 0.0f || s_feel.hitFrom + 0.15f < x)
         s_feel.hit = s_feel.hitFrom = x;
     Feel(&heavy, &light, s_feel.hit, s_feel.hit * 0.7f);

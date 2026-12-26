@@ -176,6 +176,7 @@ static void pause_here(void)
     s_paused = 1;
     aud_suspend(1);
     os_rumble_stop();
+    os_lights_stop();
     while (may_pause()) {
         os_events(100);
         if (!HOST_MOBILE || host_window_visible())
@@ -393,6 +394,7 @@ static void menu_here(void)
         os_events(0);
         check_quit();
         os_rumble_frame();
+        os_lights_frame();
         os_input_frame();
         os_menu_step();
         os_view_update();
@@ -416,6 +418,7 @@ void os_frame_wait(void)
     s_submitted = 0;
     check_quit();
     os_rumble_frame();                  /* before the picture is waited for: a motor takes longer to start */
+    os_lights_frame();
     if (s_quit) {
         s_due = s_show;                 /* the game's last frames go by at once */
     } else if (os_args.fast) {

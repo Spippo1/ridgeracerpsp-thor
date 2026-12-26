@@ -63,6 +63,13 @@ void os_input_frame(void);          /* the state for the tick that begins */
 int  os_input_device(void);         /* used last: 1 a controller, 0 the keyboard, 2 the screen; -1: nothing yet */
 int  os_input_has_pad(void);        /* a controller is connected */
 
+/* ---- lights.c: the lights round the sticks ---- */
+void os_lights_frame(void);         /* once a tick, of the pause menu too */
+void os_lights_stop(void);          /* the system's again, at once */
+int  os_lights_can(void);           /* 0 there are none; 1; 2 the system does not tell its colour: they are left alone */
+int  os_view_lights(void);          /* the setting */
+void os_view_set_lights(int on);
+
 /* ---- rumble.c: the motors ---- */
 void os_rumble_frame(void);         /* once a tick, of the pause menu too: what the game has said goes to them */
 void os_rumble_stop(void);          /* still at once: no tick follows for a while */

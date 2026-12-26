@@ -6,6 +6,7 @@
 
 #include "race/CarJobCtrl.h"
 #include "race/PadRumble.h"
+#include "race/StickLights.h"
 #include "race/Race2DBase.h"
 #include "race/RaceEffects.h"
 #include "race/ReplayControl.h"
@@ -82,6 +83,7 @@ int CSequenceStandard_RaceState(CSequenceStandard *self)
     if (!Paused()) {
         result = vt->Step(&info->base);
         StepPadRumble();
+        StepStickLights();
     }
     ResetRaceCounterDup();
     if (info->resultPulse < 2)
