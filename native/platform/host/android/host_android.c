@@ -581,11 +581,11 @@ int host_phone_can_rumble(void)
     return env && (*env)->CallStaticBooleanMethod(env, s_java, s_call.motor);
 }
 
-void host_lights(int rgb)
+void host_lights(int left, int right)
 {
     JNIEnv *env = host_android_env();
     if (env)
-        (*env)->CallStaticVoidMethod(env, s_java, s_call.lights, (jint)rgb);
+        (*env)->CallStaticVoidMethod(env, s_java, s_call.lights, (jint)left, (jint)right);
 }
 
 int host_lights_can(void)
@@ -984,7 +984,7 @@ JAVA(void, nativeStart)(JNIEnv *env, jclass cls, jobject assets, jstring args, j
     s_call.tap = (*env)->GetStaticMethodID(env, cls, "tap", "()V");
     s_call.rumble = (*env)->GetStaticMethodID(env, cls, "rumble", "(IFFI)V");
     s_call.motor = (*env)->GetStaticMethodID(env, cls, "hasMotor", "()Z");
-    s_call.lights = (*env)->GetStaticMethodID(env, cls, "lights", "(I)V");
+    s_call.lights = (*env)->GetStaticMethodID(env, cls, "lights", "(II)V");
     s_call.haveLights = (*env)->GetStaticMethodID(env, cls, "haveLights", "()I");
     s_call.message = (*env)->GetStaticMethodID(env, cls, "message", "(Ljava/lang/String;Ljava/lang/String;)V");
     s_call.multicast = (*env)->GetStaticMethodID(env, cls, "multicast", "(Z)V");

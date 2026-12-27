@@ -146,8 +146,9 @@ void host_touch_feedback(void);
 void host_phone_rumble(float heavy, float light);
 int  host_phone_can_rumble(void);
 #ifdef __ANDROID__
-/* the lights round a handheld's sticks: 0xRRGGBB, or -1 for what the system shows; and whether there are any (lights.c) */
-void host_lights(int rgb);
+/* the lights round a handheld's sticks: 0xSSRRGGBB each, a colour at full strength and its strength up to 100, or both -1
+   for what the system shows; and whether there are any (lights.c) */
+void host_lights(int left, int right);
 int  host_lights_can(void);
 #endif
 #endif

@@ -7,7 +7,10 @@
  * and StickLed. The code is this project's own.
  *
  * What the lights show cannot be read back. What they should show can: the system keeps it in its settings. It is read
- * before the first change, and a device that does not tell is left alone. */
+ * before the first change, and a device that does not tell is left alone. How exactly the system makes the light of its
+ * settings is its own affair, and in the dark the difference can be seen; so once the game is left, the system is asked to
+ * switch its lights off and on, as its quick settings' tile does, and shows them itself. (The request is known from
+ * better-dual-screen-assistant and command-panel.) */
 package com.strutb.ridgeracer;
 
 import android.annotation.SuppressLint;
@@ -28,7 +31,10 @@ final class StickLights {
     private static final String LEVEL = "led_light_brightness_percent";         /* 0 to 1 */
     private static final String ENABLED = "joystick_light_enabled";             /* "1,1" */
     private static final String SHOWN = "sys.light.curr.is.show";               /* a property: all of them on or off */
-    private static final int NONE = 0, READY = 1, UNTOLD = 2;                   /* os_int.h, os_lights_can */
+    private static final String REQUEST = "com.ro.external.request.light.adj.action";   /* of the system: isShow */
+    private static final int NONE = 0, READY = 1, UNTOLD = 2, COARSE = 3;       /* os_int.h, os_lights_can; lights.c */
+    private static final int FEW = 16;          /* steps, of 255: too few to fade */
+    private static final long SETTLE = 2500;    /* ms the system is given for its lights */
 
     private final Context context;
     private final IBinder service;
@@ -41,7 +47,11 @@ final class StickLights {
     private final boolean[] off = new boolean[2];       /* by the settings, which turn the stick's enable file off with it */
     private float level;
     private String colours, levels, enabled, shown;     /* as last told */
-    private boolean ours, away = true;
+    private boolean ours, away = true, gone = true;
+    private boolean touched;                            /* since the system last showed them itself */
+    private long asked;                                 /* when it was asked to, ms; 0 never */
+    private int wantLeft = -1, wantRight = -1;          /* the game's last word */
+    private int shownLeft, shownRight;                  /* what is on them while they are ours, 0xRRGGBB */
 
     StickLights(Context c) {
         context = c;
@@ -59,16 +69,24 @@ final class StickLights {
     void back() {
         if (service == null)
             return;
+        long wait;
         synchronized (this) {
-            away = false;
+            gone = false;
+            wait = asked == 0 ? 0 : Math.max(asked + SETTLE - now(), 0);
         }
-        work.post(this::learn);
+        work.postDelayed(this::learn, wait);
     }
 
     /* On the main thread, as it goes: the system's colours are on their way when this returns. */
     synchronized void leave() {
-        away = true;
+        gone = away = true;
+        wantLeft = wantRight = -1;
         giveBack();
+        askSystem();
+    }
+
+    private static long now() {
+        return System.nanoTime() / 1000000 + 1;
     }
 
     int can() {
@@ -76,25 +94,56 @@ final class StickLights {
     }
 
     /* From the game's thread. */
-    void show(int rgb) {
+    void show(int left, int right) {
         if (service != null)
-            work.post(() -> put(rgb));
+            work.post(() -> put(left, right));
     }
 
-    private synchronized void put(int rgb) {
-        if (rgb < 0) {
+    private synchronized void put(int left, int right) {
+        wantLeft = left;
+        wantRight = right;
+        if (left < 0) {
             giveBack();
             return;
         }
-        if (away || can != READY)
+        if (away || can != READY && can != COARSE)
             return;
-        if (!ours) {
-            ours = true;
+        left = steps(left);
+        right = steps(right);
+        boolean first = !ours;
+        if (first) {
+            ours = touched = true;
             for (int i = 0; i < 2; i++)
                 if (off[i])
                     run("echo 1 > " + STICK[i] + "enable");
         }
-        write(rgb, rgb);
+        String command = (first || left != shownLeft ? light(0, left) : "") +
+                         (first || right != shownRight ? light(1, right) : "");
+        shownLeft = left;
+        shownRight = right;
+        if (!command.isEmpty())
+            run(command);
+    }
+
+    /* The steps of a colour at full strength, at a part of it and at the system's level. Few steps turn an orange into a
+       red; so a light is rather a little stronger than of another colour. */
+    private int steps(int ssrrggbb) {
+        int strength = ssrrggbb >> 24, most = Math.round(level * 255);
+        if (strength == 0 || most == 0)
+            return 0;
+        int peak = Math.max(Math.round(strength * level * 2.55f), 1);
+        while (peak < most && !(near(Color.red(ssrrggbb), peak) && near(Color.green(ssrrggbb), peak) &&
+                                near(Color.blue(ssrrggbb), peak)))
+            peak++;
+        return at(Color.red(ssrrggbb), peak) << 16 | at(Color.green(ssrrggbb), peak) << 8 | at(Color.blue(ssrrggbb), peak);
+    }
+
+    private static int at(int part, int peak) {
+        return Math.round(part * peak / 255f);
+    }
+
+    private static boolean near(int part, int peak) {
+        return Math.abs(part * peak / 255f - at(part, peak)) <= 0.12f * peak;
     }
 
     private void giveBack() {
@@ -102,26 +151,42 @@ final class StickLights {
             return;
         ours = false;
         understand();                           /* they may have been changed over the game */
-        write(lit[0] ? colour[0] : 0, lit[1] ? colour[1] : 0);
+        run(light(0, system(0)) + light(1, system(1)));
         for (int i = 0; i < 2; i++)
             if (off[i])
                 run("echo 0 > " + STICK[i] + "enable");
     }
 
-    /* Both sticks in one command: each starts a program. The level is in the colour; the fourth number does not dim. */
-    private void write(int left, int right) {
-        StringBuilder s = new StringBuilder(260);
-        int[] rgb = { left, right };
-        for (int i = 0; i < 2; i++)
-            for (int zone = 1; zone <= 2; zone++)
-                s.append(s.length() > 0 ? " && " : "").append("echo ").append(zone).append('-')
-                    .append(at(Color.red(rgb[i]))).append(':').append(at(Color.green(rgb[i]))).append(':')
-                    .append(at(Color.blue(rgb[i]))).append(":255 > ").append(STICK[i]).append("brightness");
-        run(s.toString());
+    /* What the system should be showing, as near as its settings tell. */
+    private int system(int i) {
+        if (!lit[i])
+            return 0;
+        return (int)(Color.red(colour[i]) * level) << 16 | (int)(Color.green(colour[i]) * level) << 8 |
+               (int)(Color.blue(colour[i]) * level);
     }
 
-    private int at(int part) {
-        return Math.round(part * level);
+    /* Off and on again, by a program of the service's, which outlives the game. Only where all of them are on: else there
+       is nothing to see, or the system might forget which one was not. */
+    private void askSystem() {
+        if (!touched)
+            return;
+        touched = false;
+        if (!lit[0] || !lit[1] || !"1".equals(shown) && !"true".equals(shown))
+            return;
+        asked = now();
+        String to = "cmd activity broadcast -f 0x10000000 -a " + REQUEST + " --ez isShow ", quiet = " >/dev/null 2>&1; ";
+        String told = "case \"$(getprop " + SHOWN + ")\" in 1|true) ";
+        run(told + to + "false" + quiet + "sleep 0.3; " + to + "true" + quiet + "sleep 0.4; " +
+            told + ";; *) " + to + "true" + quiet + ";; esac;; " +
+            "*) " + light(0, 0) + light(1, 0) + ";; esac");                 /* switched off over the game */
+    }
+
+    /* A stick's two zones. The level is in the colour; the fourth number does not dim. Several in one command, because
+       each command starts a program. */
+    private static String light(int stick, int rgb) {
+        String colour = Color.red(rgb) + ":" + Color.green(rgb) + ":" + Color.blue(rgb) + ":255 > " + STICK[stick] +
+                        "brightness; ";
+        return "echo 1-" + colour + "echo 2-" + colour;
     }
 
     /* ---- what the system shows ---- */
@@ -132,10 +197,15 @@ final class StickLights {
             levels = l;
             enabled = e;
             shown = s;
+            if (gone)                           /* in the meantime: it comes again with the game */
+                return;
             boolean told = understand();
-            can = told ? READY : UNTOLD;
+            can = !told ? UNTOLD : Math.round(level * 255) < FEW ? COARSE : READY;
+            away = false;
             Log.i(TAG, "stick lights: colours " + colours + ", level " + levels + ", enabled " + enabled + ", shown " +
                        shown + (told ? "" : ": not understood, they are left alone"));
+            if (wantLeft >= 0)                  /* it has been driving already */
+                put(wantLeft, wantRight);
         }
     }
 

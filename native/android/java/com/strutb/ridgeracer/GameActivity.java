@@ -655,9 +655,9 @@ public final class GameActivity extends Activity
         return motor;
     }
 
-    /* The lights round the sticks (StickLights.java): 0xRRGGBB, or -1 for the system's own. */
-    static void lights(int rgb) {
-        lights.show(rgb);
+    /* The lights round the sticks (StickLights.java): 0xSSRRGGBB each, or both -1 for the system's own. */
+    static void lights(int left, int right) {
+        lights.show(left, right);
     }
 
     static int haveLights() {

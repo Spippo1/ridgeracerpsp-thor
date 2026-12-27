@@ -106,8 +106,10 @@ void os_pad_set_stick_range(float from, float to);
 /* What the player's car does to the hands, 0 to 1: the controller's heavy motor and its light one, or a phone's own
    while fingers play. Said each tick; not said for a tick, they stand still. */
 void os_rumble(float heavy, float light);
-/* The colour of the lights round the sticks for this tick, 0 to 1; without a word in a tick they show the system's. */
-void os_lights(float r, float g, float b);
+/* The colour of the lights round a stick, 0 the left and 1 the right, for this tick, 0 to 1; without a word for both in a
+   tick they show the system's. Coarse: the system has them so dark that few steps are left. */
+void os_lights(int stick, float r, float g, float b);
+int  os_lights_coarse(void);
 
 /* ============================================================================================
    Fingers on the screen (phones and tablets; elsewhere nothing ever comes)
