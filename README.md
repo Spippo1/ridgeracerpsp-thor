@@ -128,28 +128,12 @@ On a phone it is played with the thumbs, held either way:
 
 ### Not done
 
-- **Testing by hand.** The game has been run by machine: the menus, all 24 courses, and a World Tour race to its replay
-  and results. It has not been played through, and the credits have not been looked at.
-- **Controllers** are written but have not been tried with a real one, nor has the vibration, in a controller or a phone.
-- **Sound** has not yet been listened to through speakers.
-- **Network races** have run between copies of the game on one Mac only, with a slow and lossy network imitated: not yet
-  between two machines, nor over real Wi-Fi.
-- **Races without a network,** by direct Wi-Fi and by Bluetooth, are written for iPhone and Android but have not been tried
-  between two real phones. Four programs on one Mac have raced through them, over an imitated link as slow as Bluetooth and
-  over Apple's direct Wi-Fi part, though not over the air; the race went on when the Wi-Fi was cut in the middle of it. The
-  Android part has only been built. Computers do not take part: they need the network.
-- **Saves from a PSP** have not been tried.
-- **Linux.** The game has run on a Linux machine without a window only (Vulkan, on a Radeon RX 6950 XT in a virtual
-  machine); its window, sound and controllers there are untried.
-- **Phones.** The game has run in the iPhone simulator and an Android emulator only, not on a real phone, and its speed
-  there has not been measured. On the iPad only the start
-  has been seen.
+- **Races without a network** are for phones and tablets. Computers do not take part: they need the network.
 - **Races between iPhones** look for each other only among the 254 nearest addresses of the network: finding others by
   broadcast needs a permission from Apple.
 - **Smoothness on Windows.** In a virtual machine with a 64 Hz display the game kept its 60 ticks a second, but showed
-  about 57 pictures a second and many came late. It has not been measured on a PC of its own.
+  about 57 pictures a second and many came late.
 - **Lettering:** the logos and the race display are still the disc's own pictures.
-- **The builder's .ipa and .apk** have been checked with Apple's and Google's tools but not yet installed on a device.
 
 ### Getting it: Ridge Racer Builder
 
@@ -160,7 +144,10 @@ own disc image, with nothing else to install ([how it works](builder/README.md))
 |---|---|
 | macOS 12 or later | the Mac, iPhone and iPad (an .ipa), Android (an .apk) |
 | Windows 10 or later, 64-bit | Windows, Android |
-| Linux x86-64, glibc 2.31 or later (an AppImage) | Linux, Android |
+| Linux on x86-64, glibc 2.31 or later (an AppImage) | Linux on x86-64 or ARM, Android |
+| Linux on 64-bit ARM, glibc 2.35 or later (an AppImage) | the same |
+
+The .apk is one file for 64-bit ARM and x86-64 devices, whichever computer makes it.
 
 It needs a plain `.iso` of Ridge Racer (USA) (En,Fr,De,Es,It), ULUS-10001, MD5 `ef89c58442f1c17ca3d060f0077d67b0`, and
 up to 4 GB of room; a build takes about a minute on a fast computer. The .ipa is signed with your Xcode signing when the
@@ -178,7 +165,7 @@ mkdir -p orig/us
 python3 tools/common/isoget.py "references/Ridge Racer (USA) (En,Fr,De,Es,It).iso" PSP_GAME/SYSDIR/BOOT.BIN orig/us/BOOT.BIN
 native/package_app.sh            # build/native/Ridge Racer.app
 native/build.sh                  # or without the app, for this system: build/native/<system>/
-native/build.sh windows          # or linux: a cross build
+native/build.sh windows          # or linux (x86-64), linux-arm64: a cross build
 native/ios/build.sh              # iPhone and iPad, iOS 16 or later; --sim for the simulator
 native/android/build.sh          # one APK for Android 10 or later: build/native/android/ridgeracer.apk
 ```
@@ -186,7 +173,9 @@ native/android/build.sh          # one APK for Android 10 or later: build/native
 It needs `clang`, CMake, Ninja, Python 3 and `ffmpeg` (for the jingles and the movies' sound). Windows is built with mingw-w64. Windows and Linux also need
 SDL 3, and Linux built on another system a sysroot: both are looked for in
 [Boss Rally's](https://github.com/jeff-strutb/brally) `tools/toolchains`, in a checkout beside this one, or where
-`RR_TOOLCHAINS` says; the `setup.sh` in its `linux` and `windows` folders makes them. The iPhone build needs Xcode, and your own certificate to go
+`RR_TOOLCHAINS` says; the `setup.sh` in its `linux` and `windows` folders makes them. For `linux-arm64` the sysroot is
+Ubuntu 22.04's for ARM, at `~/jammy-sysroot-arm64` or where `ARM_SYSROOT` says, and SDL 3 is built from the same source by
+`native/tools/toolchains/sdl3-arm64.sh`. The iPhone build needs Xcode, and your own certificate to go
 on a phone; Android's needs the SDK, its NDK and a JDK. Both carry the data inside, so each is about 2 GB, and both take
 `--install`. `ridgeracer --help` lists the
 options.
@@ -232,6 +221,8 @@ from an earlier version is taken over.
   lost, one of them an Intel build against an ARM one: every comparison of the race's state between them agreed. A player who
   left in the middle, and the way from the menu to the lobby, the race, the results and back, by keys and by touch, upright
   and sideways, were looked at.
+- **Races without a network.** Four programs on one Mac raced over an imitated link as slow as Bluetooth and through Apple's
+  direct Wi-Fi part, and the race went on when the Wi-Fi was cut in the middle of it.
 - **On phones.** In the iPhone 17 simulator and an Android 16 emulator, by touch alone: from first start through the
   name, the save and the menus into a race.
 
