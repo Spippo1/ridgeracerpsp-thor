@@ -10,13 +10,14 @@
  *   host/linux    a window, input and audio over SDL 3
  *   host/ios      an iPhone's or iPad's screen, touch, RemoteIO, GameController pads
  *   host/android  an activity's surface, touch, AAudio, controllers
+ *   host/desktop  where the saves are on a computer (macOS, Windows, Linux)
  *   host/sdl      game controllers through SDL 3 (host/windows, host/linux)
  *   host/null     no window, input or audio device: runs without a screen
  *
  * Paths and texts are UTF-8 everywhere.
  *
- * Environment: RR_SAVEDIR (saves and settings), RR_RESDIR (the program's own files),
- * RR_NOACTIVATE=1 (macOS: the window opens without taking the focus).
+ * Environment: RR_SAVEDIR (saves and settings), RR_HOMEDIR (in place of host_own_dir, for tests), RR_RESDIR (the
+ * program's own files), RR_NOACTIVATE=1 (macOS: the window opens without taking the focus).
  */
 #ifndef RR_HOST_H
 #define RR_HOST_H
@@ -82,7 +83,17 @@ FILE       *host_fopen(const char *path, const char *mode);
    crash leaves the old file or the new one. 1 done, 0 failed, -1 no room */
 int         host_write_file(const char *path, const void *data, size_t n);
 int64_t     host_free_bytes(const char *path);  /* on the disk that holds path; -1 unknown */
-const char *host_save_dir(void);        /* the player's saves and settings */
+/* The player's saves and settings. On a computer they are in the game's own folder, host_game_dir: "saves" beside the
+   program, on a Mac in "Ridge Racer Data" beside the app; where that cannot be written, desktop/savedir.c has it. On a
+   phone they are in the app's own files. */
+const char *host_save_dir(void);
+#if !HOST_MOBILE
+const char *host_game_dir(void);
+/* The player's own folder of the system: %APPDATA%\Ridge Racer, ~/Library/Application Support/Ridge Racer,
+   $XDG_DATA_HOME/Ridge Racer (~/.local/share). It only has notes of where the game is, unless the game's folder cannot be
+   written; up to 1.05 the saves were there. */
+const char *host_own_dir(void);
+#endif
 const char *host_resource_dir(void);    /* the program's own files: a macOS app's Resources, else
                                            the executable's folder */
 

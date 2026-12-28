@@ -1,13 +1,16 @@
 /* rrconvert.c: makes rrdata.bin from the user's own disc.
  *
  *     rrconvert DISC.iso OUT/rrdata.bin [--no-media]
+ *     rrconvert --identity DISC.iso OUT/rrdata.bin OUT/identity.c     (release/build.sh)
  *
- * The builder (builder/README.md) has it in itself, without main, and calls rrc_convert.
+ * A release has it in the game, without main: setup/setup.c calls rrc_convert at the first launch, and rrc_keep_disc,
+ * which puts the files the converter reads from the disc into one of their own (DiscKept below). That file is read
+ * just as a disc is, so a later version can convert again without the disc.
  *
  * The disc is the USA release (ULUS-10001). The game's data are in RRP.DAT: the program (BOOT.BIN)
  * holds the table of its packages and files. Every package is read and unpacked, each file goes to
  * the converter of its kind (kind_of), and what the converter builds in memory is written with a
- * list of its pointers. Music and movies follow as blobs.
+ * list of its pointers. Music and movies follow as blobs. The same disc gives the same bytes on every system.
  */
 #if !defined(_WIN32)
 #define _FILE_OFFSET_BITS 64
@@ -17,6 +20,7 @@
 #include "rr/rr_gfx.h"
 #include "os/pack_format.h"
 #include "conv_font.h"
+#include "md5.h"
 
 #include <ctype.h>
 #include <setjmp.h>
@@ -30,6 +34,7 @@
 #define seek64(f, o) _fseeki64((f), (long long)(o), SEEK_SET)
 #else
 #include <sys/types.h>
+#include <unistd.h>
 #define seek64(f, o) fseeko((f), (off_t)(o), SEEK_SET)
 #endif
 
@@ -95,7 +100,18 @@ static int rename_file(const char *from, const char *to)
     return wide(from, f, 2048) && wide(to, t, 2048) && MoveFileExW(f, t, MOVEFILE_REPLACE_EXISTING);
 }
 #else
-static FILE *open_file(const char *path, const char *mode) { return fopen(path, mode); }
+/* (Android's file browser gives a file that is open, not a path: "fd:12") */
+static FILE *open_file(const char *path, const char *mode)
+{
+    int fd;
+    if (strncmp(path, "fd:", 3) != 0)
+        return fopen(path, mode);
+    fd = dup(atoi(path + 3));
+    if (fd < 0)
+        return NULL;
+    lseek(fd, 0, SEEK_SET);
+    return fdopen(fd, mode);
+}
 static void remove_file(const char *path) { remove(path); }
 static int rename_file(const char *from, const char *to) { return rename(from, to) == 0; }
 #endif
@@ -138,12 +154,34 @@ typedef struct DiscFile {
     uint32_t size, offset;
 } DiscFile;
 
+/* The files of the disc that the converter reads, one after another in a file: the head, then their contents. Where
+   they were on the disc is not in it, so it is the same for every dump of the disc. */
+#define KEPT_MAGIC "RRDISC\r\n"
+typedef struct DiscKept {
+    char path[56];
+    uint64_t offset, size;      /* offset 0: the disc has none */
+} DiscKept;
+static const char *const kept_paths[] = {
+    "UMD_DATA.BIN", "PSP_GAME/SYSDIR/BOOT.BIN", "PSP_GAME/USRDIR/Data/RRP.DAT",
+    "PSP_GAME/USRDIR/Data/Sound/bgm_nps_pack.bin",
+#define MOVIE(name) "PSP_GAME/USRDIR/Data/Movie/" name ".pmf"
+    MOVIE("opening"), MOVIE("introduction"), MOVIE("intro_eng"), MOVIE("intro_fre"), MOVIE("intro_spa"),
+    MOVIE("intro_ger"), MOVIE("intro_ita"), MOVIE("e3"), MOVIE("rage"), MOVIE("r4"), MOVIE("rave"), MOVIE("ending"),
+#undef MOVIE
+};
+typedef struct KeptHead {
+    char magic[8];
+    DiscKept file[RR_COUNT(kept_paths)];
+} KeptHead;
+
 struct RrConv {
     FILE *iso;
+    KeptHead *kept;             /* the head, when that is such a file and no image of a disc */
     uint64_t rrp;               /* where RRP.DAT starts on the disc */
     uint8_t *boot;
-    char *out_path, *tmp_path, *blob_path;
-    FILE *out, *blob_file;
+    char *out_path, *tmp_path;
+    FILE *out;
+    Md5 sum;                    /* of what is written after the header */
     int no_media;
     DiscPackage *packages;
     DiscFile *files;
@@ -152,7 +190,7 @@ struct RrConv {
 
     /* the output */
     uint64_t at;                /* bytes written to out */
-    uint64_t blob_at;
+    uint64_t mapped;            /* where the bodies end; 0 while there may be more */
     Entry *entries;             /* file_count of them */
     VEC(Entry) extra;           /* files the converters add */
     VEC(PackBody) bodies;
@@ -179,13 +217,9 @@ static void remove_output(RrConv *c)
 {
     if (c->out)
         fclose(c->out);
-    if (c->blob_file)
-        fclose(c->blob_file);
-    c->out = c->blob_file = NULL;
+    c->out = NULL;
     if (c->tmp_path)
         remove_file(c->tmp_path);
-    if (c->blob_path)
-        remove_file(c->blob_path);
 }
 
 void rrc_warn(RrConv *c, const char *fmt, ...)
@@ -214,7 +248,7 @@ void rrc_progress(RrConv *c, int stage, int i, int n, const char *name)
 {
     if (c->job->cancel && *c->job->cancel) {
         c->where[0] = 0;
-        rrc_fail(c, "the build was cancelled");
+        rrc_fail(c, "it was stopped");
     }
     if (c->job->progress)
         c->job->progress(c->job->ctx, stage, i, n, name);
@@ -254,6 +288,15 @@ int rrc_disc_find(RrConv *c, const char *path, uint64_t *offset, uint64_t *size)
 {
     uint8_t pvd[SECTOR];
     uint64_t dir, dir_size;
+    if (c->kept) {
+        for (int i = 0; i < RR_COUNT(kept_paths); i++)
+            if (strcmp(c->kept->file[i].path, path) == 0) {
+                *offset = c->kept->file[i].offset;
+                *size = c->kept->file[i].size;
+                return *offset != 0;
+            }
+        return 0;
+    }
     if (rrc_disc_read(c, 16 * SECTOR, pvd, SECTOR) != SECTOR || memcmp(pvd, "\1CD001", 6) != 0)
         return 0;
     dir = (uint64_t)rrc_u32(pvd + 156 + 2) * SECTOR;
@@ -336,6 +379,11 @@ static void open_disc(RrConv *c, const char *path)
     c->iso = open_file(path, "rb");
     if (!c->iso)
         rrc_fail(c, "%s cannot be opened", path);
+    c->kept = xalloc(c, sizeof *c->kept);
+    if (rrc_disc_read(c, 0, c->kept, sizeof *c->kept) != sizeof *c->kept || memcmp(c->kept->magic, KEPT_MAGIC, 8) != 0) {
+        free(c->kept);
+        c->kept = NULL;
+    }
     id = rrc_disc_load(c, "UMD_DATA.BIN", &n);
     if (!id)
         rrc_fail(c, "%s is not an image of a PSP disc", path);
@@ -542,6 +590,8 @@ static void begin(RrConv *c, Entry *e)
 {
     if (c->entry)
         rrc_fail(c, "a file was begun inside another");
+    if (c->mapped)
+        rrc_fail(c, "a file was begun after the music");
     c->entry = e;
     snprintf(c->where, sizeof c->where, "%s/%s", e->package, e->name);
 }
@@ -589,6 +639,7 @@ static void write_out(RrConv *c, const void *p, size_t n)
 {
     if (n && fwrite(p, 1, n, c->out) != n)
         rrc_fail(c, "%s cannot be written: is the disk full?", c->tmp_path);
+    md5_add(&c->sum, p, n);
     c->at += n;
 }
 
@@ -731,15 +782,25 @@ static uint32_t add_string(RrConv *c, const char *s)
     return (uint32_t)at;
 }
 
+/* the bodies end here: what follows is not mapped */
+static void end_bodies(RrConv *c)
+{
+    if (c->mapped)
+        return;
+    pad_out(c, PACK_ALIGN);
+    c->mapped = c->at;
+}
+
 void rrc_blob_begin(RrConv *c, const char *name)
 {
     PackBlob *b;
-    if (c->in_blob)
+    if (c->in_blob || c->entry)
         rrc_fail(c, "a blob was begun inside another");
+    end_bodies(c);
     c->in_blob = 1;
     b = VEC_ADD(c->blobs);
     b->name = add_string(c, name);
-    b->offset = c->blob_at;
+    b->offset = c->at;
     b->size = 0;
 }
 
@@ -747,22 +808,16 @@ void rrc_blob_write(RrConv *c, const void *p, size_t size)
 {
     if (!c->in_blob)
         rrc_fail(c, "a blob was written that was never begun");
-    if (size && fwrite(p, 1, size, c->blob_file) != size)
-        rrc_fail(c, "%s cannot be written: is the disk full?", c->blob_path);
-    c->blob_at += size;
+    write_out(c, p, size);
     c->blobs.v[c->blobs.n - 1].size += size;
 }
 
 void rrc_blob_end(RrConv *c)
 {
-    static const uint8_t zero[PACK_ALIGN];
-    size_t n = (size_t)(-c->blob_at & (PACK_ALIGN - 1));
     if (!c->in_blob)
         rrc_fail(c, "a blob was ended that was never begun");
     c->in_blob = 0;
-    if (n && fwrite(zero, 1, n, c->blob_file) != n)
-        rrc_fail(c, "%s cannot be written: is the disk full?", c->blob_path);
-    c->blob_at += n;
+    pad_out(c, PACK_ALIGN);
 }
 
 void rrc_blob_from_disc(RrConv *c, const char *name, uint64_t disc_offset, uint64_t size)
@@ -885,17 +940,13 @@ static void open_output(RrConv *c, const char *path)
     PackHeader head = {0};
     c->out_path = xalloc(c, n);
     c->tmp_path = xalloc(c, n);
-    c->blob_path = xalloc(c, n);
     snprintf(c->out_path, n, "%s", path);
     snprintf(c->tmp_path, n, "%s.part", path);
-    snprintf(c->blob_path, n, "%s.blobs", path);
     c->out = open_file(c->tmp_path, "wb");
     if (!c->out)
         rrc_fail(c, "%s cannot be written", c->tmp_path);
-    c->blob_file = open_file(c->blob_path, "w+b");
-    if (!c->blob_file)
-        rrc_fail(c, "%s cannot be written", c->blob_path);
     write_out(c, &head, sizeof head);
+    md5_begin(&c->sum);
 }
 
 /* Writes the entries that belong to one package and returns how many there are. */
@@ -922,17 +973,15 @@ static void finish_output(RrConv *c)
     PackPackage *packages = xalloc(c, sizeof *packages * (size_t)(c->package_count + extra));
     PackEntry *entries = xalloc(c, sizeof *entries * (size_t)total);
     int npackages = c->package_count, nentries;
-    uint64_t left;
     int n;
-    size_t part = 4u << 20;
-    uint8_t *buf = xalloc(c, part);
 
+    rrc_progress(c, RRC_WRITING, 0, 1, NULL);
+    end_bodies(c);
     memset(&h, 0, sizeof h);
     memcpy(h.magic, PACK_MAGIC, 8);
     h.version = PACK_VERSION;
     h.layout = PACK_LAYOUT;
-    pad_out(c, PACK_ALIGN);
-    h.mapped = c->at;
+    h.mapped = c->mapped;
 
     for (int i = 0; i < c->package_count; i++) {
         packages[i].name = add_string(c, c->packages[i].name);
@@ -976,29 +1025,15 @@ static void finish_output(RrConv *c)
     write_out(c, c->strings.v, c->strings.n);
     pad_out(c, PACK_ALIGN);
     h.blob_table = c->at;
-    for (size_t i = 0; i < c->blobs.n; i++)     /* the blobs start right after their table */
-        c->blobs.v[i].offset += (h.blob_table + sizeof *c->blobs.v * c->blobs.n + PACK_ALIGN - 1)
-                                & ~(uint64_t)(PACK_ALIGN - 1);
     write_out(c, c->blobs.v, sizeof *c->blobs.v * c->blobs.n);
     pad_out(c, PACK_ALIGN);
-
-    if (fflush(c->blob_file) != 0 || seek64(c->blob_file, 0) != 0)
-        rrc_fail(c, "%s cannot be read back", c->blob_path);
-    for (left = c->blob_at; left;) {
-        rrc_progress(c, RRC_WRITING, (int)((c->blob_at - left) >> 20), (int)(c->blob_at >> 20) + 1, NULL);
-        size_t n = left < part ? (size_t)left : part;
-        if (fread(buf, 1, n, c->blob_file) != n)
-            rrc_fail(c, "%s cannot be read back", c->blob_path);
-        write_out(c, buf, n);
-        left -= n;
-    }
-    fclose(c->blob_file);
-    c->blob_file = NULL;
-    remove_file(c->blob_path);
 
     /* the header last, so that a build that stopped half way is never taken for a whole one */
     h.size = c->at;
     h.complete = 1;
+    md5_add(&c->sum, &h, sizeof h);
+    md5_end(&c->sum, c->job->md5);
+    c->job->size = c->at;
     if (seek64(c->out, 0) != 0 || fwrite(&h, sizeof h, 1, c->out) != 1 || fflush(c->out) != 0)
         rrc_fail(c, "%s cannot be written: is the disk full?", c->tmp_path);
     n = fclose(c->out);
@@ -1007,7 +1042,6 @@ static void finish_output(RrConv *c)
         rrc_fail(c, "%s cannot be written: is the disk full?", c->tmp_path);
     if (!rename_file(c->tmp_path, c->out_path))
         rrc_fail(c, "%s cannot be renamed to %s", c->tmp_path, c->out_path);
-    free(buf);
     free(packages);
     free(entries);
 }
@@ -1022,10 +1056,10 @@ static void release(RrConv *c)
     free_packages(c);
     for (size_t i = 0; i < c->chunks.n; i++)
         free(c->chunks.v[i].memory);
+    free(c->kept);
     free(c->boot);
     free(c->out_path);
     free(c->tmp_path);
-    free(c->blob_path);
     free(c->packages);
     free(c->files);
     free(c->unpacked.v);
@@ -1092,20 +1126,122 @@ int rrc_check_disc(const char *disc, char *error, size_t n)
     return 1;
 }
 
+/* ---- the disc's files, kept ---- */
+
+int rrc_keep_disc(RrcJob *job)
+{
+    enum { PART = 1 << 20 };
+    static const uint8_t zero[PACK_ALIGN];
+    RrConv *c = calloc(1, sizeof *c);
+    KeptHead h = { KEPT_MAGIC };
+    uint64_t from[RR_COUNT(kept_paths)] = { 0 };
+    uint8_t *volatile buf = malloc(PART);
+    uint64_t at = (sizeof h + PACK_ALIGN - 1) & ~(uint64_t)(PACK_ALIGN - 1);
+
+    job->error[0] = job->summary[0] = 0;
+    if (!c || !buf) {
+        snprintf(job->error, sizeof job->error, "out of memory");
+        free(c);
+        free(buf);
+        return 0;
+    }
+    c->job = job;
+    if (setjmp(c->stop)) {
+        remove_output(c);
+        release(c);
+        free(buf);
+        return 0;
+    }
+    open_disc(c, job->disc);
+    for (int i = 0; i < RR_COUNT(kept_paths); i++) {
+        DiscKept *f = &h.file[i];
+        snprintf(f->path, sizeof f->path, "%s", kept_paths[i]);
+        if (!rrc_disc_find(c, f->path, &from[i], &f->size))
+            rrc_fail(c, "the disc has no %s", f->path);
+        f->offset = at;
+        at += (f->size + PACK_ALIGN - 1) & ~(uint64_t)(PACK_ALIGN - 1);
+    }
+    job->size = at;
+    if (job->out) {
+        size_t n = strlen(job->out) + 1;
+        c->tmp_path = xalloc(c, n);             /* (its folder has another name until all is there) */
+        memcpy(c->tmp_path, job->out, n);
+        c->out = open_file(c->tmp_path, "wb");
+        if (!c->out)
+            rrc_fail(c, "%s cannot be written", c->tmp_path);
+    }
+    md5_begin(&c->sum);
+#define PUT(p, n) (c->out ? write_out(c, (p), (n)) : (md5_add(&c->sum, (p), (n)), (void)(c->at += (n))))
+    PUT(&h, sizeof h);
+    PUT(zero, (size_t)(-c->at & (PACK_ALIGN - 1)));
+    for (int i = 0; i < RR_COUNT(kept_paths); i++) {
+        for (uint64_t done = 0; done < h.file[i].size;) {
+            size_t n = h.file[i].size - done < PART ? (size_t)(h.file[i].size - done) : PART;
+            rrc_progress(c, RRC_KEEPING, (int)(c->at >> 20), (int)(at >> 20) + 1, NULL);
+            if (rrc_disc_read(c, from[i] + done, buf, n) != n)
+                rrc_fail(c, "the disc image ends inside %s", h.file[i].path);
+            PUT(buf, n);
+            done += n;
+        }
+        PUT(zero, (size_t)(-c->at & (PACK_ALIGN - 1)));
+    }
+#undef PUT
+    if (c->out) {
+        int bad = fclose(c->out);
+        c->out = NULL;
+        if (bad)
+            rrc_fail(c, "%s cannot be written: is the disk full?", c->tmp_path);
+    }
+    md5_end(&c->sum, job->md5);
+    release(c);
+    free(buf);
+    return 1;
+}
+
 #if !defined(RRC_LIBRARY)
 
 static void show(void *ctx, int stage, int i, int n, const char *name)
 {
-    static const char *const what[] = { "package", "music", "movie", "writing" };
+    static const char *const what[] = { "package", "music", "movie", "writing", "reading" };
     (void)ctx;
     printf("\r%s %4d of %d  %-40s", what[stage], i + 1, n, name ? name : "");
     fflush(stdout);
+}
+
+/* identity.c: what the game checks a player's data by. The disc's files as they are kept go to OUT.disc and the data
+   to OUT; both are converted and read again as at a player's first launch. */
+static int identity(const char *disc, const char *out, const char *source)
+{
+    char kept[2048], a[33], b[33];
+    RrcJob keep = { .disc = disc, .out = kept, .progress = show }, make = { .disc = kept, .out = out, .progress = show };
+    FILE *f;
+
+    snprintf(kept, sizeof kept, "%s.disc", out);
+    if (!rrc_keep_disc(&keep) || !rrc_convert(&make)) {
+        fprintf(stderr, "\nrrconvert: %s%s\n", keep.error, make.error);
+        return 1;
+    }
+    md5_hex(keep.md5, a);
+    md5_hex(make.md5, b);
+    f = fopen(source, "w");
+    if (!f || fprintf(f, "/* made by rrconvert --identity: the sizes and MD5s of a player's data (setup/setup.h) */\n"
+                         "#include \"setup.h\"\n"
+                         "const uint64_t setup_kept_size = %lluu, setup_pack_size = %lluu;\n"
+                         "const char setup_kept_md5[33] = \"%s\", setup_pack_md5[33] = \"%s\";\n",
+                      (unsigned long long)keep.size, (unsigned long long)make.size, a, b) < 0 || fclose(f) != 0) {
+        fprintf(stderr, "rrconvert: %s cannot be written\n", source);
+        return 1;
+    }
+    printf("\r%70s\r%s: %s, MD5 %s; kept %llu bytes, MD5 %s\n", "", out, make.summary, b, (unsigned long long)keep.size, a);
+    return 0;
 }
 
 int main(int argc, char **argv)
 {
     RrcJob job = { .progress = show };
 
+    if (argc == 5 && strcmp(argv[1], "--identity") == 0)
+        return identity(argv[2], argv[3], argv[4]);
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--no-media") == 0)
             job.no_media = 1;

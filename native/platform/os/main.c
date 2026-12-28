@@ -7,6 +7,9 @@
 #include "render/rdr.h"
 #include "rr/rr_audio.h"
 #include "rr/rr_pack.h"
+#ifdef RR_RELEASE
+#include "setup.h"
+#endif
 
 #define TITLE "Ridge Racer"
 
@@ -63,19 +66,58 @@ void os_after_tick(void)
         os_request_quit();
 }
 
+/* 1: rrdata.bin is open; 0: it cannot be, rr_pack_error says why; -1: the player has left the setup */
+static int open_data(void)
+{
+    const char *given = os_args.data[0] ? os_args.data : NULL;
+#ifdef RR_RELEASE                       /* the data is made the first time, from the player's disc */
+    int i;
+    if (os_args.headless)
+        setup_go = 1;
+    for (i = 0; !given && i < 2; i++) {
+        if (!setup_first_launch())
+            return -1;
+        if (rr_pack_open(setup_data_file()))
+            return 1;
+        setup_forget();                 /* damaged: it is made again, at once */
+    }
+    if (!given)
+        return 0;
+#endif
+    return rr_pack_open(given);
+}
+
 int os_main(int argc, char **argv)
 {
     char msg[1600];
-    int status = 0, w, h;
+    int status = 0, w, h, data;
 
     if (!os_args_parse(argc, argv, &status))
         return status;
     host_set_app_name(TITLE, TITLE);
+#if HOST_MOBILE                         /* (the setup's screens are over the game's own) */
     host_init(argc, argv);
-
-    if (!rr_pack_open(os_args.data[0] ? os_args.data : NULL)) {
+    data = open_data();
+#else                                   /* (the setup has a window and a menu of its own, and ends them) */
+    data = open_data();
+    if (data >= 0)
+        host_init(argc, argv);
+#endif
+    if (data < 0) {
+#if HOST_MOBILE
+        host_shutdown();
+        return 0;
+#else
+        return os_args.headless;        /* (a run without a window has failed) */
+#endif
+    }
+    if (!data) {
+#ifdef RR_RELEASE
+        snprintf(msg, sizeof msg, "The game's data cannot be opened.\n\n%s", rr_pack_error());
+#else
         snprintf(msg, sizeof msg, "The game's data cannot be opened.\n\n%s\n\nrrdata.bin is made from your own disc by "
                  "native/build.sh and belongs beside the program.", rr_pack_error());
+#endif
         if (os_args.headless)
             fprintf(stderr, "ridgeracer: %s\n", msg);
         else

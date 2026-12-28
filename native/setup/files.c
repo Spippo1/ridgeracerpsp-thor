@@ -1,0 +1,378 @@
+/* files.c: files and folders by UTF-8 path, on POSIX and Windows. */
+#include <stdarg.h>
+#include <stdlib.h>
+#include <string.h>
+#include "setup.h"
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <io.h>
+#include <windows.h>
+#else
+#include <dirent.h>
+#include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <copyfile.h>
+#elif defined(__linux__)
+#include <linux/fs.h>
+#include <sys/ioctl.h>
+#endif
+#endif
+
+void setup_error(char *err, size_t n, const char *fmt, ...)
+{
+    va_list ap;
+    if (!err || !n)
+        return;
+    va_start(ap, fmt);
+    vsnprintf(err, n, fmt, ap);
+    va_end(ap);
+}
+
+void setup_join(char *out, size_t n, const char *a, const char *b)
+{
+    size_t la = strlen(a);
+    if (la && (a[la - 1] == '/' || a[la - 1] == '\\'))
+        snprintf(out, n, "%s%s", a, b);
+    else
+        snprintf(out, n, "%s%c%s", a, SETUP_SEP, b);
+}
+
+void setup_dirname(char *out, size_t n, const char *path)
+{
+    const char *s = strrchr(path, '/');
+#ifdef _WIN32
+    const char *t = strrchr(path, '\\');
+    if (t && (!s || t > s))
+        s = t;
+#endif
+    if (!s) {
+        snprintf(out, n, ".");
+        return;
+    }
+    snprintf(out, n, "%.*s", (int)(s - path), path);
+    if (!out[0])
+        snprintf(out, n, "%c", SETUP_SEP);
+}
+
+#ifdef _WIN32
+static wchar_t *wide(const char *s)
+{
+    int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+    wchar_t *w = malloc(sizeof(wchar_t) * (size_t)(n > 0 ? n : 1));
+    if (w)
+        MultiByteToWideChar(CP_UTF8, 0, s, -1, w, n > 0 ? n : 1);
+    return w;
+}
+
+FILE *setup_fopen(const char *path, const char *mode)
+{
+    wchar_t *wp = wide(path), *wm = wide(mode);
+    FILE *f = wp && wm ? _wfopen(wp, wm) : NULL;
+    free(wp);
+    free(wm);
+    return f;
+}
+
+uint64_t setup_file_size(const char *path)
+{
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    wchar_t *w = wide(path);
+    int ok = w && GetFileAttributesExW(w, GetFileExInfoStandard, &a);
+    free(w);
+    return ok && !(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+        ? ((uint64_t)a.nFileSizeHigh << 32 | a.nFileSizeLow) : 0;
+}
+
+static DWORD attrs(const char *path)
+{
+    wchar_t *w = wide(path);
+    DWORD a = w ? GetFileAttributesW(w) : INVALID_FILE_ATTRIBUTES;
+    free(w);
+    return a;
+}
+
+int setup_is_dir(const char *path)
+{
+    DWORD a = attrs(path);
+    return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+}
+
+int setup_exists(const char *path) { return attrs(path) != INVALID_FILE_ATTRIBUTES; }
+
+static int mkdir1(const char *path)
+{
+    wchar_t *w = wide(path);
+    int ok = w && (CreateDirectoryW(w, NULL) || GetLastError() == ERROR_ALREADY_EXISTS);
+    free(w);
+    return ok;
+}
+
+int setup_rename(const char *from, const char *to)
+{
+    wchar_t *a = wide(from), *b = wide(to);
+    int ok = 0, i;
+    for (i = 0; a && b && !ok && i < 50; i++) {     /* (a virus scanner may have a new file open for a moment) */
+        if (i)
+            Sleep(100);
+        ok = MoveFileExW(a, b, MOVEFILE_REPLACE_EXISTING) != 0;
+        if (!ok && GetLastError() != ERROR_ACCESS_DENIED && GetLastError() != ERROR_SHARING_VIOLATION)
+            break;
+    }
+    free(a);
+    free(b);
+    return ok;
+}
+
+int setup_rmtree(const char *path)
+{
+    char pat[SETUP_PATH], child[SETUP_PATH];
+    WIN32_FIND_DATAW fd;
+    HANDLE h;
+    wchar_t *w;
+    int ok = 1;
+    DWORD a = attrs(path);
+    if (a == INVALID_FILE_ATTRIBUTES)
+        return 1;
+    if (!(a & FILE_ATTRIBUTE_DIRECTORY)) {
+        w = wide(path);
+        SetFileAttributesW(w, FILE_ATTRIBUTE_NORMAL);
+        ok = DeleteFileW(w) != 0;
+        free(w);
+        return ok;
+    }
+    setup_join(pat, sizeof pat, path, "*");
+    w = wide(pat);
+    h = FindFirstFileW(w, &fd);
+    free(w);
+    if (h != INVALID_HANDLE_VALUE) {
+        do {
+            char name[1024];
+            if (!wcscmp(fd.cFileName, L".") || !wcscmp(fd.cFileName, L".."))
+                continue;
+            WideCharToMultiByte(CP_UTF8, 0, fd.cFileName, -1, name, sizeof name, NULL, NULL);
+            setup_join(child, sizeof child, path, name);
+            ok &= setup_rmtree(child);
+        } while (FindNextFileW(h, &fd));
+        FindClose(h);
+    }
+    w = wide(path);
+    ok &= RemoveDirectoryW(w) != 0;
+    free(w);
+    return ok;
+}
+
+#else
+/* (Android's file browser gives a file that is open, not a path: "fd:12") */
+static int fd_of(const char *path) { return strncmp(path, "fd:", 3) ? -1 : atoi(path + 3); }
+
+FILE *setup_fopen(const char *path, const char *mode)
+{
+    int fd = fd_of(path);
+    if (fd < 0)
+        return fopen(path, mode);
+    fd = dup(fd);
+    if (fd >= 0)
+        lseek(fd, 0, SEEK_SET);
+    return fd >= 0 ? fdopen(fd, mode) : NULL;
+}
+
+uint64_t setup_file_size(const char *path)
+{
+    struct stat st;
+    int fd = fd_of(path);
+    return (fd < 0 ? stat(path, &st) : fstat(fd, &st)) == 0 && S_ISREG(st.st_mode) ? (uint64_t)st.st_size : 0;
+}
+
+int setup_is_dir(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+int setup_exists(const char *path)
+{
+    struct stat st;
+    return lstat(path, &st) == 0;
+}
+
+static int mkdir1(const char *path) { return mkdir(path, 0755) == 0 || setup_is_dir(path); }
+int setup_rename(const char *from, const char *to) { return rename(from, to) == 0; }
+
+int setup_rmtree(const char *path)
+{
+    struct stat st;
+    DIR *d;
+    struct dirent *e;
+    int ok = 1;
+    if (lstat(path, &st) != 0)
+        return 1;
+    if (!S_ISDIR(st.st_mode))
+        return unlink(path) == 0;
+    if ((d = opendir(path)) != NULL) {
+        while ((e = readdir(d)) != NULL) {
+            char child[SETUP_PATH];
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+                continue;
+            setup_join(child, sizeof child, path, e->d_name);
+            ok &= setup_rmtree(child);
+        }
+        closedir(d);
+    }
+    return ok & (rmdir(path) == 0);
+}
+
+#endif
+
+int setup_mkdirs(const char *path)
+{
+    char p[SETUP_PATH];
+    size_t i, n;
+    snprintf(p, sizeof p, "%s", path);
+    n = strlen(p);
+    for (i = 1; i < n; i++) {
+        if (p[i] == '/' || p[i] == '\\') {
+            char c = p[i];
+#ifdef _WIN32
+            if (i == 2 && p[1] == ':')
+                continue;                       /* C:\ */
+#endif
+            p[i] = 0;
+            if (!setup_is_dir(p) && !mkdir1(p))
+                return 0;
+            p[i] = c;
+        }
+    }
+    return setup_is_dir(p) || mkdir1(p);
+}
+
+int setup_write_file(const char *path, const void *p, size_t n)
+{
+    FILE *f = setup_fopen(path, "wb");
+    int ok;
+    if (!f)
+        return 0;
+    ok = fwrite(p, 1, n, f) == n;
+    return (fclose(f) == 0) & ok;
+}
+
+void *setup_read_file(const char *path, size_t *n)
+{
+    uint64_t sz = setup_file_size(path);
+    FILE *f;
+    char *p;
+    if (!sz || sz > ((uint64_t)1 << 30) || !(f = setup_fopen(path, "rb")))
+        return NULL;
+    p = malloc((size_t)sz + 1);
+    if (p && fread(p, 1, (size_t)sz, f) != (size_t)sz) {
+        free(p);
+        p = NULL;
+    }
+    fclose(f);
+    if (p) {
+        p[sz] = 0;
+        if (n)
+            *n = (size_t)sz;
+    }
+    return p;
+}
+
+int setup_sync(const char *path)
+{
+    FILE *f = setup_fopen(path, "r+b");
+    int ok;
+    if (!f)
+        return 0;
+#ifdef _WIN32
+    ok = _commit(_fileno(f)) == 0;
+#else
+    ok = fsync(fileno(f)) == 0;
+#endif
+    fclose(f);
+    return ok;
+}
+
+int setup_can_write(const char *dir)
+{
+    char p[SETUP_PATH];
+    int ok;
+    setup_join(p, sizeof p, dir, ".ridgeracer-write");
+    ok = setup_mkdirs(dir) && setup_write_file(p, "x", 1);
+    if (ok)
+        setup_rmtree(p);
+    return ok;
+}
+
+uint64_t setup_free_space(const char *dir)
+{
+    char p[SETUP_PATH], up[SETUP_PATH];
+    snprintf(p, sizeof p, "%s", dir);
+    while (!setup_is_dir(p)) {                  /* (one that is not made yet is where it will be) */
+        setup_dirname(up, sizeof up, p);
+        if (!strcmp(up, p) || !strcmp(up, "."))
+            return 0;
+        memcpy(p, up, sizeof p);
+    }
+#ifdef _WIN32
+    {
+        ULARGE_INTEGER n;
+        wchar_t *w = wide(p);
+        int ok = w && GetDiskFreeSpaceExW(w, &n, NULL, NULL);
+        free(w);
+        return ok ? n.QuadPart : 0;
+    }
+#else
+    {
+        struct statvfs v;
+        return statvfs(p, &v) == 0 ? (uint64_t)v.f_bavail * v.f_frsize : 0;
+    }
+#endif
+}
+
+/* the copy made at once by the disk, which keeps the same blocks for both until one changes */
+static int clone_file(const char *from, const char *to)
+{
+#ifdef __APPLE__
+    return copyfile(from, to, NULL, COPYFILE_CLONE_FORCE) == 0;
+#elif defined(__linux__) && defined(FICLONE)
+    FILE *in = setup_fopen(from, "rb"), *out = in ? setup_fopen(to, "wb") : NULL;
+    int ok = out && ioctl(fileno(out), FICLONE, fileno(in)) == 0;
+    if (in)
+        fclose(in);
+    return out ? (fclose(out) == 0) & ok : 0;
+#else
+    (void)from, (void)to;
+    return 0;
+#endif
+}
+
+int setup_copy_file(const char *from, const char *to, int (*step)(void *ctx, uint64_t done), void *ctx)
+{
+    enum { PART = 1 << 20 };
+    uint64_t size = setup_file_size(from), at = 0;
+    FILE *in, *out;
+    uint8_t *b;
+    size_t n;
+    int ok;
+    if (clone_file(from, to) && setup_file_size(to) == size)
+        return !step || step(ctx, size);
+    in = setup_fopen(from, "rb");
+    out = in ? setup_fopen(to, "wb") : NULL;
+    b = malloc(PART);
+    ok = in && out && b;
+    while (ok && (n = fread(b, 1, PART, in)) > 0) {
+        ok = fwrite(b, 1, n, out) == n;
+        at += n;
+        if (ok && step)
+            ok = step(ctx, at);
+    }
+    ok = ok && !ferror(in) && at == size;
+    free(b);
+    if (in)
+        fclose(in);
+    if (out)
+        ok = (fclose(out) == 0) & ok;
+    return ok;
+}

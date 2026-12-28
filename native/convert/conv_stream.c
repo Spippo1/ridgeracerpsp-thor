@@ -9,7 +9,7 @@
  */
 #include "conv_media.h"
 #include "audio/flac.h"
-#include <math.h>
+#include "md5.h"
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -17,55 +17,6 @@ static void *need(RrConv *c, void *p)
 {
     if (!p) rrc_fail(c, "out of memory");
     return p;
-}
-
-/* ---- MD5 (RFC 1321), as FLAC has it in its header ---- */
-typedef struct Md5 { uint32_t h[4]; uint64_t n; uint8_t part[64]; } Md5;
-
-static void md5_block(uint32_t h[4], const uint8_t *p)
-{
-    static const uint8_t turn[4][4] = { { 7, 12, 17, 22 }, { 5, 9, 14, 20 }, { 4, 11, 16, 23 }, { 6, 10, 15, 21 } };
-    static uint32_t k[64];
-    uint32_t a = h[0], b = h[1], d = h[3], e = h[2];
-
-    if (!k[0])
-        for (int i = 0; i < 64; i++) k[i] = (uint32_t)(int64_t)(fabs(sin(i + 1.0)) * 4294967296.0);
-    for (int i = 0; i < 64; i++) {
-        uint32_t f, t;
-        int g, s = turn[i / 16][i % 4];
-
-        switch (i / 16) {
-        case 0:  f = (b & e) | (~b & d); g = i; break;
-        case 1:  f = (d & b) | (~d & e); g = (5 * i + 1) & 15; break;
-        case 2:  f = b ^ e ^ d;          g = (3 * i + 5) & 15; break;
-        default: f = e ^ (b | ~d);       g = (7 * i) & 15; break;
-        }
-        t = a + f + k[i] + rrc_u32(p + g * 4);
-        a = d;
-        d = e;
-        e = b;
-        b += t << s | t >> (32 - s);
-    }
-    h[0] += a;
-    h[1] += b;
-    h[2] += e;
-    h[3] += d;
-}
-
-static void md5(const void *data, size_t n, uint8_t out[16])
-{
-    uint32_t h[4] = { 0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476 };
-    const uint8_t *p = data;
-    uint8_t last[128] = { 0 };
-    size_t left = n & 63, pad = left < 56 ? 64 : 128;
-    uint64_t bits = (uint64_t)n * 8;
-
-    for (size_t i = 0; i + 64 <= n; i += 64) md5_block(h, p + i);
-    memcpy(last, p + n - left, left);
-    last[left] = 0x80;
-    memcpy(last + pad - 8, &bits, 8);
-    for (size_t i = 0; i < pad; i += 64) md5_block(h, last + i);
-    memcpy(out, h, 16);
 }
 
 /* ---- tracks ---- */
@@ -79,8 +30,11 @@ uint8_t *media_track(RrConv *c, const MediaTrack *in, size_t *size)
     uint8_t sum[16], *flac, *track;
     AudTrackHead h;
     FlacInfo info;
+    Md5 m;
 
-    md5(in->pcm, bytes, sum);
+    md5_begin(&m);
+    md5_add(&m, in->pcm, bytes);
+    md5_end(&m, sum);
     flac = need(c, media_flac(in->pcm, in->frames, in->channels, in->rate, sum, &n));
 
     /* what the stream says of itself */

@@ -8,6 +8,7 @@
 #include "conv_font.h"
 #include "font_shapes.h"
 #include "conv_media.h"
+#include "md5.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -273,44 +274,49 @@ static void lay_out(const Drawing *d, const FontFace *face, const Fit *f, Outlin
     }
 }
 
-/* How far a point is outside the drawing: below 0 it is inside. */
-static float outside(const Outline *o, P2 p)
+/* The smaller and the larger of two numbers. (fminf and fmaxf, which also look for NaNs, are calls on x86-64.) */
+static inline float least_of(float a, float b) { return a < b ? a : b; }
+static inline float most_of(float a, float b) { return a > b ? a : b; }
+
+/* How far a point is outside the drawing: below 0 it is inside. near: the numbers of the pieces that can hold it. */
+static float outside(const Outline *o, const uint16_t *near, int count, P2 p)
 {
     float best = 1e9f;
 
-    for (int i = 0; i < o->nseg; i++) {
-        const Seg *s = &o->seg[i];
+    for (int i = 0; i < count; i++) {
+        const Seg *s = &o->seg[near[i]];
         if (p.x < s->x0 || p.x > s->x1 || p.y < s->y0 || p.y > s->y1)
             continue;
         float v = fabsf(dot(sub(p, s->a), s->n)) - s->half;
         float e0 = dot(p, s->cut0) - s->d0, e1 = dot(p, s->cut1) - s->d1;
         if (s->free0)
-            v = fmaxf(v, e0);
+            v = most_of(v, e0);
         else if (e0 > 1e-3f)
             continue;
         if (s->free1)
-            v = fmaxf(v, e1);
+            v = most_of(v, e1);
         else if (e1 > 1e-3f)
             continue;
-        best = fminf(best, v);
+        best = least_of(best, v);
     }
     if (o->npoly) {
-        float near = 1e9f;
+        float away = 1e18f;             /* squared */
         int in = 0;
         for (int i = 0, j = o->npoly - 1; i < o->npoly; j = i++) {
             P2 a = o->poly[j], b = o->poly[i], e = sub(b, a), w = sub(p, a);
-            float t = fminf(1, fmaxf(0, dot(w, e) / fmaxf(1e-9f, dot(e, e))));
+            float t = least_of(1, most_of(0, dot(w, e) / most_of(1e-9f, dot(e, e))));
             P2 r = { w.x - e.x * t, w.y - e.y * t };
-            near = fminf(near, sqrtf(dot(r, r)));
+            away = least_of(away, dot(r, r));
             if ((a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x)
                 in = !in;
         }
-        best = fminf(best, in ? -near : near);
+        away = sqrtf(away);
+        best = least_of(best, in ? -away : away);
     }
     if (o->clip_x)
-        best = fmaxf(best, fmaxf(o->x0 - p.x, p.x - o->x1));
+        best = most_of(best, most_of(o->x0 - p.x, p.x - o->x1));
     if (o->clip_y)
-        best = fmaxf(best, fmaxf(o->y0 - p.y, p.y - o->y1));
+        best = most_of(best, most_of(o->y0 - p.y, p.y - o->y1));
     return best;
 }
 
@@ -318,11 +324,20 @@ static float outside(const Outline *o, P2 p)
 static float covered(const Outline *o, float x, float y, float size, int n)
 {
     float sum = 0, step = size / (float)n;
+    uint16_t near[RR_COUNT(o->seg)];
+    int count = 0;
 
+    for (int i = 0; i < o->nseg; i++) {
+        const Seg *s = &o->seg[i];
+        near[count] = (uint16_t)i;
+        count += x <= s->x1 && x + size >= s->x0 && y <= s->y1 && y + size >= s->y0;
+    }
+    if (!count && !o->npoly)
+        return 0;
     for (int j = 0; j < n; j++)
         for (int i = 0; i < n; i++) {
             P2 p = { x + ((float)i + 0.5f) * step, y + ((float)j + 0.5f) * step };
-            sum += fminf(1, fmaxf(0, 0.5f - outside(o, p) / step));
+            sum += least_of(1, most_of(0, 0.5f - outside(o, near, count, p) / step));
         }
     return sum / (float)(n * n);
 }
@@ -1235,70 +1250,99 @@ static int draw_text(const FontFace *face, const float *cover, int w, int h, con
 
 /* ---- pictures seen before ---- */
 
-/* Many menus bring the same fonts and the same words along, each in its own file: what was drawn once is kept. */
+/* Many menus bring the same fonts and the same words along, each in its own file: what was drawn once is kept: the
+   part of the picture that has anything in it, by the MD5 of all that a drawing depends on. */
 typedef struct Seen {
     struct Seen *next;
-    uint8_t *key, *out;
-    size_t size;
+    uint8_t key[16];
+    int x, y, w, h;                     /* that part, in the enlarged picture */
     int result;
     float worst;
+    uint8_t *out;
 } Seen;
 static Seen *s_seen;
-
-static Seen *find_seen(uint8_t *key, size_t size, size_t room, int *is_new)
-{
-    Seen *s = s_seen;
-
-    while (s && (s->size != size || memcmp(s->key, key, size) != 0))
-        s = s->next;
-    *is_new = !s;
-    if (s) {
-        free(key);
-        return s;
-    }
-    s = calloc(1, sizeof *s);
-    *s = (Seen){ s_seen, key, calloc(room, 1), size, 0, 0 };
-    return s_seen = s;
-}
 
 void font_forget(void)
 {
     while (s_seen) {
         Seen *s = s_seen;
         s_seen = s->next;
-        free(s->key);
         free(s->out);
         free(s);
     }
 }
 
-/* All that a drawing depends on, as bytes. */
-static uint8_t *key_of(const FontFace *face, const float *cover, int w, int h, const void *more, size_t more_size,
-                       int kind, size_t *size)
+static void key_of(const FontFace *face, const float *cover, int w, int h, const void *more, size_t more_size,
+                   int kind, uint8_t key[16])
 {
     int head[3] = { kind, w, h };
-    size_t pixels = sizeof *cover * (size_t)(w * h);
-    uint8_t *key = malloc(sizeof head + sizeof *face + pixels + more_size), *p = key;
+    Md5 m;
 
-    memcpy(p, head, sizeof head);
-    memcpy(p += sizeof head, face, sizeof *face);
-    memcpy(p += sizeof *face, cover, pixels);
-    memcpy(p += pixels, more, more_size);
-    *size = (size_t)(p - key) + more_size;
-    return key;
+    md5_begin(&m);
+    md5_add(&m, head, sizeof head);
+    md5_add(&m, face, sizeof *face);
+    md5_add(&m, cover, sizeof *cover * (size_t)(w * h));
+    md5_add(&m, more, more_size);
+    md5_end(&m, key);
+}
+
+static Seen *find_seen(const uint8_t key[16])
+{
+    Seen *s = s_seen;
+
+    while (s && memcmp(s->key, key, 16) != 0)
+        s = s->next;
+    return s;
+}
+
+/* Keeps a drawing, all: the picture w x h pixels large that it is in. */
+static Seen *keep(const uint8_t key[16], const uint8_t *all, int w, int h, int result, float worst)
+{
+    Seen *s = calloc(1, sizeof *s);
+    int x0 = w, y0 = h, x1 = 0, y1 = 0;
+
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+            if (all[(size_t)y * w + x]) {
+                x0 = x < x0 ? x : x0;
+                x1 = x + 1 > x1 ? x + 1 : x1;
+                y0 = y < y0 ? y : y0;
+                y1 = y + 1;
+            }
+    if (x1 > x0) {
+        s->x = x0;
+        s->y = y0;
+        s->w = x1 - x0;
+        s->h = y1 - y0;
+        s->out = malloc((size_t)s->w * s->h);
+        for (int y = 0; y < s->h; y++)
+            memcpy(s->out + (size_t)y * s->w, all + (size_t)(y + y0) * w + x0, (size_t)s->w);
+    }
+    memcpy(s->key, key, 16);
+    s->result = result;
+    s->worst = worst;
+    s->next = s_seen;
+    return s_seen = s;
 }
 
 int font_draw(const FontFace *face, const float *cover, int w, int h, const FontCell *cell, int n,
               uint8_t *out, float *worst)
 {
-    size_t size, room = (size_t)(w * h) * FONT_SCALE * FONT_SCALE;
-    int is_new;
-    uint8_t *key = key_of(face, cover, w, h, cell, sizeof *cell * (size_t)n, 0, &size);
-    Seen *s = find_seen(key, size, room, &is_new);
+    size_t room = (size_t)(w * h) * FONT_SCALE * FONT_SCALE;
+    uint8_t key[16];
 
-    if (is_new)
-        s->result = draw_font(face, cover, w, h, cell, n, s->out, &s->worst);
-    memcpy(out, s->out, room);
+    key_of(face, cover, w, h, cell, sizeof *cell * (size_t)n, 0, key);
+    Seen *s = find_seen(key);
+    if (!s) {
+        uint8_t *all = calloc(room, 1);
+        float off = 0;
+        int result = draw_font(face, cover, w, h, cell, n, all, &off);
+        s = keep(key, all, w * FONT_SCALE, h * FONT_SCALE, result, off);
+        free(all);
+    }
+    memset(out, 0, room);
+    for (int y = 0; y < s->h; y++)
+        memcpy(out + (size_t)(y + s->y) * w * FONT_SCALE + s->x, s->out + (size_t)y * s->w, (size_t)s->w);
     if (worst)
         *worst = s->worst;
     return s->result;
@@ -1307,20 +1351,28 @@ int font_draw(const FontFace *face, const float *cover, int w, int h, const Font
 int font_draw_text(const FontFace *face, const float *cover, int w, int h, const int rect[4], const char *text,
                    uint8_t *out, float *worst)
 {
-    size_t size, room = (size_t)(w * h) * FONT_SCALE * FONT_SCALE, length = strlen(text) + 1;
-    int is_new;
-    uint8_t *more = malloc(sizeof *rect * 4 + length);
+    size_t room = (size_t)(w * h) * FONT_SCALE * FONT_SCALE, length = strlen(text) + 1;
+    uint8_t key[16], *more = malloc(sizeof *rect * 4 + length);
+
     memcpy(more, rect, sizeof *rect * 4);
     memcpy(more + sizeof *rect * 4, text, length);
-    uint8_t *key = key_of(face, cover, w, h, more, sizeof *rect * 4 + length, 1, &size);
-    Seen *s = find_seen(key, size, room, &is_new);
-
+    key_of(face, cover, w, h, more, sizeof *rect * 4 + length, 1, key);
     free(more);
-    if (is_new)
-        s->result = draw_text(face, cover, w, h, rect, text, s->out, &s->worst);
-    for (size_t i = 0; i < room && s->result; i++)
-        if (s->out[i] > out[i])
-            out[i] = s->out[i];
+    Seen *s = find_seen(key);
+    if (!s) {
+        uint8_t *all = calloc(room, 1);
+        float off = 0;
+        int result = draw_text(face, cover, w, h, rect, text, all, &off);
+        s = keep(key, all, w * FONT_SCALE, h * FONT_SCALE, result, off);
+        free(all);
+    }
+    for (int y = 0; y < s->h && s->result; y++) {
+        const uint8_t *from = s->out + (size_t)y * s->w;
+        uint8_t *to = out + (size_t)(y + s->y) * w * FONT_SCALE + s->x;
+        for (int x = 0; x < s->w; x++)
+            if (from[x] > to[x])
+                to[x] = from[x];
+    }
     if (worst)
         *worst = s->worst;
     return s->result;

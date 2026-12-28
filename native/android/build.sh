@@ -2,12 +2,12 @@
 # Builds the game for Android 10 and later, its data inside the one APK: no Gradle, only the SDK's tools.
 #
 #   native/android/build.sh [--x86_64] [--no-media] [--install [--device SERIAL]]
-#   native/android/build.sh --bare TABLES
+#   native/android/build.sh --release MADE
 #
 #   --x86_64       for x86_64 devices and emulators as well as arm64
 #   --no-media     without music and movies
-#   --bare TABLES  the package for the builder (builder/build.sh), build/native/bare-android/game.apk: for arm64 and
-#                  x86_64, unsigned, with nothing of the disc in it. TABLES is the folder tools/liftdata.py --tables made
+#   --release MADE the package of a release, build/native/release-android/ridgeracer.apk: for arm64 and x86_64, with
+#                  nothing of the disc in it. MADE is the folder release/build.sh made: tables/, identity.c
 #   --install      put it on the connected phone with adb (its saves stay)
 #
 # The result is build/native/android/ridgeracer.apk. The disc is converted once: an rrdata.bin made by
@@ -18,16 +18,18 @@
 #
 # The APK is signed with a key made once in build/native/android-key. Android takes an update only from the same key.
 # To use your own: RR_KEYSTORE (the file), RR_KEY_ALIAS and RR_KEY_PASS (the password).
+#
+#   env: VERSION (default 1.0), BUILD_NUMBER (default: the number of commits)
 set -e
 cd "$(dirname "$0")/../.."
 fail() { echo "android/build.sh: $*" >&2; exit 1; }
-min_sdk=29 target_sdk=35 version=1.0
-abis=arm64-v8a install="" device="" no_media=OFF bare="" out=build/native/android
+min_sdk=29 target_sdk=35 version=${VERSION:-1.0}
+abis=arm64-v8a install="" device="" no_media=OFF made="" out=build/native/android
 while [ $# -gt 0 ]; do
     case $1 in
         --x86_64) abis="arm64-v8a x86_64" ;;
         --no-media) no_media=ON ;;
-        --bare) bare=$(cd "$2" && pwd) abis="arm64-v8a x86_64" out=build/native/bare-android; shift ;;
+        --release) made=$(cd "$2" && pwd) abis="arm64-v8a x86_64" out=build/native/release-android; shift ;;
         --install) install=1 ;;
         --device) [ $# -gt 1 ] || fail "--device needs a SERIAL"; device=$2; shift ;;
         *) echo "android/build.sh: unknown argument $1" >&2; exit 2 ;;
@@ -61,15 +63,33 @@ done
 w=$out/apk
 rm -rf "$w"
 mkdir -p "$w/files" "$w/classes"
+manifest=native/android/AndroidManifest.xml
+if [ -n "$made" ]; then                 # it begins with a look at its data, and with the setup when there is none
+    manifest=$w/AndroidManifest.xml
+    python3 - native/android/AndroidManifest.xml native/android/release/activities.xml "$manifest" <<'PY'
+import re, sys
+s, more = open(sys.argv[1]).read(), open(sys.argv[2]).read()
+s, n = re.subn(r'(android:name="\.GameActivity"\s*android:exported=)"true"(.*?>)\s*<intent-filter>.*?</intent-filter>', r'\1"false"\2', s,
+               flags=re.S)
+at = s.index('        <activity')
+if n != 1:
+    sys.exit('android/build.sh: the manifest is not as it was')
+open(sys.argv[3], 'w').write(s[:at] + more + s[at:])
+PY
+    mkdir -p "$w/files/assets"
+    cp release/LICENSES.txt "$w/files/assets/Licenses.txt"
+fi
 for abi in $abis; do
+    decoder=${RR_BUILD_TOOLS:-$PWD/build/toolchains}/atrac3plus/android-${abi%-v8a}
+    [ -z "$made" ] || set -- "-DRR_TABLES_DIR=$made/tables" "-DRR_IDENTITY=$made/identity.c" "-DRR_DECODER_DIR=$decoder"
     cmake -S native -B "$out/$abi" -G Ninja "-DCMAKE_TOOLCHAIN_FILE=$ndk/build/cmake/android.toolchain.cmake" \
         -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-$min_sdk -DANDROID_STL=none \
-        -DRR_NO_MEDIA=$no_media "-DRR_TABLES_DIR=$bare" > "$out/$abi.log" || { cat "$out/$abi.log" >&2; exit 1; }
+        -DRR_NO_MEDIA=$no_media "$@" > "$out/$abi.log" || { cat "$out/$abi.log" >&2; exit 1; }
     cmake --build "$out/$abi" --target ridgeracer
     mkdir -p "$w/files/lib/$abi"
     "$strip" --strip-unneeded -o "$w/files/lib/$abi/libridgeracer.so" "$out/$abi/libridgeracer.so"
 done
-if [ -n "$bare" ]; then
+if [ -n "$made" ]; then
     data=""
 elif [ -z "$data" ]; then
     cmake --build "$out/arm64-v8a" --target rrdata
@@ -78,7 +98,7 @@ fi
 
 # ---- the activity ----
 javac --release 11 -Xlint:all,-options -Werror -cp "$jar" -d "$w/classes" \
-    native/android/java/com/strutb/ridgeracer/*.java
+    native/android/java/com/strutb/ridgeracer/*.java ${made:+native/android/release/com/strutb/ridgeracer/*.java}
 find "$w/classes" -name '*.class' -exec "$tools/d8" --release --min-api $min_sdk --lib "$jar" --output "$w/files" {} +
 
 # ---- the package ----
@@ -86,8 +106,8 @@ mkdir -p "$w/icon/drawable-nodpi"
 cp native/icon/android.png "$w/icon/drawable-nodpi/icon_picture.png"
 "$tools/aapt2" compile --dir "$w/icon" -o "$w/icon.zip"
 "$tools/aapt2" compile --dir native/android/res -o "$w/res.zip"
-"$tools/aapt2" link -I "$jar" --manifest native/android/AndroidManifest.xml --min-sdk-version $min_sdk \
-    --target-sdk-version $target_sdk --version-code "$(git rev-list --count HEAD 2> /dev/null || echo 1)" \
+"$tools/aapt2" link -I "$jar" --manifest "$manifest" --min-sdk-version $min_sdk \
+    --target-sdk-version $target_sdk --version-code "${BUILD_NUMBER:-$(git rev-list --count HEAD 2> /dev/null || echo 1)}" \
     --version-name $version -o "$w/base.apk" "$w/res.zip" "$w/icon.zip"
 "$tools/zipalign" -f 4 "$w/base.apk" "$w/unsigned.apk"
 # The data and the program lie in the package as they are, each at the start of a page of 16 KB: they are used from
@@ -120,11 +140,6 @@ PY
 "$tools/zipalign" -c -P 16 4 "$w/unsigned.apk" || fail "the package is not aligned"
 
 # ---- signing ----
-if [ -n "$bare" ]; then                 # (the builder's work, with a key of the player's)
-    mv "$w/unsigned.apk" "$out/game.apk"
-    echo "built $out/game.apk"
-    exit 0
-fi
 if [ -n "$RR_KEYSTORE" ]; then
     [ -n "$RR_KEY_ALIAS" ] && [ -n "$RR_KEY_PASS" ] || fail "RR_KEYSTORE needs RR_KEY_ALIAS and RR_KEY_PASS"
     key=$RR_KEYSTORE alias=$RR_KEY_ALIAS

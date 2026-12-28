@@ -13,7 +13,7 @@ table, the element and the address; with --allow-missing it becomes NULL and onl
 building while parts of the game are still being written.
 
 With --tables no value of the program is written, only where each belongs, for a game that is built
-before the disc is there (the builder's, builder/README.md):
+before the disc is there (a release's, release/README.md):
 
     rr_tables_store.c   the tables, all zero, for the game
     rr_tables.c         for the game: where they are, what their pointers may lead to, and a check that

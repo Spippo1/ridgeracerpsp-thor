@@ -12,8 +12,9 @@
 #include <sys/stat.h>
 
 #include "host/host.h"
+#include "host/desktop/savedir.h"
 
-static char s_save[1024], s_res[1024], s_locale[64];
+static char s_res[1024], s_locale[64];
 static const char *s_app_dir = "Ridge Racer", *s_app_title = "Ridge Racer";
 
 void host_set_app_name(const char *dir, const char *title)
@@ -86,15 +87,6 @@ void host_init(int argc, char **argv)
         [bar addItem:item];
         [NSApp setMainMenu:bar];
 
-        e = getenv("RR_SAVEDIR");
-        if (e && e[0]) {
-            snprintf(s_save, sizeof s_save, "%s", e);
-        } else {
-            NSString *base = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask,
-                                                                  YES) firstObject];
-            snprintf(s_save, sizeof s_save, "%s/%s", base ? [base fileSystemRepresentation] : ".", s_app_dir);
-        }
-        host_mkdir(s_save);
         e = getenv("RR_RESDIR");
         if (e && e[0]) {
             snprintf(s_res, sizeof s_res, "%s", e);
@@ -115,7 +107,39 @@ void host_shutdown(void)
     host_window_close();
 }
 
-const char *host_save_dir(void) { return s_save; }
+
+const char *host_game_dir(void)
+{
+    static char dir[1000];
+    if (!dir[0]) {
+        @autoreleasepool {
+            NSString *p = [[NSBundle mainBundle] bundlePath];
+            if ([[p pathExtension] isEqualToString:@"app"])
+                p = [p stringByDeletingLastPathComponent];
+            snprintf(dir, sizeof dir, "%s/%s Data", [p fileSystemRepresentation], s_app_dir);
+        }
+    }
+    return dir;
+}
+
+const char *host_own_dir(void)
+{
+    static char dir[1000];
+    const char *e = getenv("RR_HOMEDIR");
+    if (!dir[0]) {
+        @autoreleasepool {
+            NSString *base = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask,
+                                                                  YES) firstObject];
+            if (e && e[0])
+                snprintf(dir, sizeof dir, "%s", e);
+            else
+                snprintf(dir, sizeof dir, "%s/%s", base ? [base fileSystemRepresentation] : ".", s_app_dir);
+        }
+    }
+    return dir;
+}
+
+const char *host_save_dir(void) { return desktop_save_dir(host_game_dir(), host_own_dir()); }
 const char *host_resource_dir(void) { return s_res; }
 const char *host_locale(void) { return s_locale; }
 

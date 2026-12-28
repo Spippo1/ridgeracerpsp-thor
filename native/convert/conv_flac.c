@@ -5,6 +5,7 @@
  * over three windows, or the samples as they are, with partitioned Rice codes for what is left over. Blocks
  * do not depend on each other, so every processor takes some; the stream is the same however many there are. */
 #include "conv_media.h"
+#include "steady_math.h"
 
 #include <math.h>
 #include <pthread.h>
@@ -176,7 +177,7 @@ static float window(int number, uint32_t i, uint32_t n)
     if (i < a || i >= b)
         return 0;
     d = i - a < b - 1 - i ? i - a : b - 1 - i;
-    return d >= slope ? 1.0f : (float)(0.5 - 0.5 * cos(3.14159265358979 * (d + 0.5) / slope));
+    return d >= slope ? 1.0f : (float)(0.5 - 0.5 * steady_cos(3.14159265358979 * (d + 0.5) / slope));
 }
 
 static float s_window[WINDOWS][BLOCK];          /* for whole blocks */
@@ -262,7 +263,7 @@ static void linear(Work *w, const int32_t *s, uint32_t n, int bits, Plan *best)
             if (!(error > 0))
                 break;
             /* the bits a sample would take with this order, and what the order itself costs */
-            guess = 0.5 * log2(error / n * 0.5 + 1e-9);
+            guess = 0.5 * steady_log2(error / n * 0.5 + 1e-9);
             guess = (guess > 0 ? guess : 0) * (n - (uint32_t)last) + last * (double)(bits + PRECISION);
             if (!order || guess < least) {
                 least = guess;

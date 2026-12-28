@@ -2,6 +2,9 @@
 #include <stdlib.h>
 
 #include "os/os_int.h"
+#ifdef RR_RELEASE
+#include "setup.h"
+#endif
 
 OsArgs os_args;
 
@@ -9,6 +12,10 @@ static void usage(FILE *f)
 {
     fprintf(f, "ridgeracer [options]\n"
                "  --data FILE           the game's data, in place of rrdata.bin (RR_DATA)\n"
+#ifdef RR_RELEASE
+               "  --disc FILE           the image of your disc, for the first start\n"
+               "  --go                  set up without a window, and play\n"
+#endif
                "  --window WxH          size of the window's picture (RR_WINDOW)\n"
                "  --fullscreen          full screen; Alt+Enter and F11 switch (RR_FULLSCREEN=1)\n"
                "  --fov N               field of view, 1 the original's, 1.5 half as wide again (RR_FOV)\n"
@@ -19,7 +26,7 @@ static void usage(FILE *f)
                "  --headless            no window and no sound (RR_HEADLESS=1)\n"
                "  --nopause             play on when the window loses the focus (RR_NOPAUSE=1)\n"
                "In the game: Escape, F1 or both sticks pressed in open the pause menu, where the controls are.\n"
-               "Also: RR_SAVEDIR, RR_LANG (en, fr, es, de, it), RR_NICKNAME, RR_VSYNC=0, RR_NETPORT,\n"
+               "Also: RR_SAVEDIR, RR_DATADIR, RR_HOMEDIR (folders), RR_LANG (en, fr, es, de, it), RR_NICKNAME, RR_VSYNC=0, RR_NETPORT,\n"
                "      RR_NETLAG=\"60 10 2\" (a slow network: milliseconds, how much they vary, percent lost),\n"
                "      RR_PRESS=\"120:START 300-420:CROSS+RIGHT\" (buttons at those frames; also MENU,\n"
                "      KEY.Space, PAD.LB, MOUSE@0.5,0.5), RR_WAV=FILE (the sound,\n"
@@ -85,6 +92,12 @@ int os_args_parse(int argc, char **argv, int *status)
             bad = !(os_args.fov > 0);
         } else if (!strcmp(a, "--data") && left >= 1) {
             snprintf(os_args.data, sizeof os_args.data, "%s", argv[++i]);
+#ifdef RR_RELEASE
+        } else if (!strcmp(a, "--disc") && left >= 1) {
+            setup_given = argv[++i];
+        } else if (!strcmp(a, "--go")) {
+            setup_go = 1;
+#endif
         } else if (!strcmp(a, "--fullscreen")) {
             os_args.fullscreen = 1;
         } else if (!strcmp(a, "--fast")) {

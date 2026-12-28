@@ -2,28 +2,30 @@
 # Builds the game for the iPhone and the iPad (iOS 16 and later), its data inside the app.
 #
 #   native/ios/build.sh [--sim] [--no-media] [--provision] [--install [--device ID]]
-#   native/ios/build.sh --bare TABLES
+#   native/ios/build.sh --release MADE
 #
 #   --sim          for the Simulator of an Apple silicon Mac, in build/native/ios-sim
 #   --no-media     without music and movies
 #   --provision    let Xcode make what is missing for signing with your account: an app id, a profile, a
 #                  certificate (RR_TEAM: the team's id; needs xcodegen). Without this option nothing changes there
-#   --bare TABLES  the app for the builder (builder/build.sh), in build/native/bare-ios: unsigned, with nothing of the
-#                  disc in it. TABLES is the folder tools/liftdata.py --tables made
+#   --release MADE the app of a release, in build/native/release-ios: unsigned, with nothing of the disc in it. MADE is
+#                  the folder release/build.sh made: tables/, identity.c. With --sim, for the Simulator (Apple silicon)
 #   --install      put it on the phone (devicectl's identifier or name; default: the first one paired)
 #
 # The result is "build/native/ios/Ridge Racer.app". It is signed with your own certificate when this Mac has a
 # profile for com.strutb.ridgeracer or for any app, and is left unsigned otherwise. The disc is converted once: an
 # rrdata.bin made by native/build.sh is taken from there.
+#
+#   env: VERSION (default 1.0), BUILD_NUMBER (default 1)
 set -e
 cd "$(dirname "$0")/../.."
-sdk=iphoneos platform=iPhoneOS out=build/native/ios install="" device="" no_media=OFF provision="" bare=""
+sdk=iphoneos platform=iPhoneOS out=build/native/ios install="" device="" no_media=OFF provision="" made=""
 while [ $# -gt 0 ]; do
     case $1 in
         --sim) sdk=iphonesimulator platform=iPhoneSimulator out=build/native/ios-sim ;;
         --no-media) no_media=ON ;;
         --provision) provision=1 ;;
-        --bare) bare=$(cd "$2" && pwd) out=build/native/bare-ios; shift ;;
+        --release) made=$(cd "$2" && pwd); shift ;;
         --install) install=1 ;;
         --device) [ $# -gt 1 ] || { echo "ios/build.sh: --device needs an ID" >&2; exit 2; }; device=$2; shift ;;
         *) echo "ios/build.sh: unknown argument $1" >&2; exit 2 ;;
@@ -35,6 +37,13 @@ if [ -n "$install" ] && [ $sdk = iphonesimulator ]; then
     exit 2
 fi
 bundle=com.strutb.ridgeracer
+if [ -n "$made" ]; then
+    out=$(echo $out | sed 's,native/,native/release-,') decoder=ios-arm64
+    [ $sdk = iphoneos ] || decoder=ios-sim-arm64
+    [ -d "${RR_BUILD_TOOLS:-$PWD/build/toolchains}/atrac3plus/$decoder" ] || native/tools/toolchains/atrac3p.sh $decoder
+    set -- "-DRR_TABLES_DIR=$made/tables" "-DRR_IDENTITY=$made/identity.c" \
+        "-DRR_DECODER_DIR=${RR_BUILD_TOOLS:-$PWD/build/toolchains}/atrac3plus/$decoder"
+fi
 
 # ---- the program and its data ----
 data=""
@@ -42,8 +51,8 @@ if [ -f build/native/macos/rrdata.bin ] && [ $no_media = OFF ]; then
     data=$PWD/build/native/macos/rrdata.bin
 fi
 cmake -S native -B $out -G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_SYSROOT=$sdk -DCMAKE_OSX_ARCHITECTURES=arm64 \
-    -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DRR_NO_MEDIA=$no_media "-DRR_DATAFILE=$data" "-DRR_TABLES_DIR=$bare"
-if [ -n "$bare" ]; then cmake --build $out --target ridgeracer; else cmake --build $out --target ridgeracer rrdata; fi
+    -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0 -DRR_NO_MEDIA=$no_media "-DRR_DATAFILE=$data" "$@"
+if [ -n "$made" ]; then cmake --build $out --target ridgeracer; else cmake --build $out --target ridgeracer rrdata; fi
 
 # ---- the app ----
 app="$out/Ridge Racer.app"
@@ -52,9 +61,9 @@ mkdir -p "$app"
 cp $out/ridgeracer "$app/ridgeracer"
 xcrun strip -S -x "$app/ridgeracer"
 # (a clone takes no room where the disk can make one)
-[ -n "$bare" ] || cp -c $out/rrdata.bin "$app/rrdata.bin" 2>/dev/null || cp $out/rrdata.bin "$app/rrdata.bin"
+[ -n "$made" ] || cp -c $out/rrdata.bin "$app/rrdata.bin" 2>/dev/null || cp $out/rrdata.bin "$app/rrdata.bin"
 sed -e "s/@PLATFORM@/$platform/" -e "s/@SDK@/$sdk/g" -e "s/@SDKVERSION@/$(xcrun --sdk $sdk --show-sdk-version)/" \
-    native/ios/Info.plist.in > "$app/Info.plist"
+    -e "s/@VERSION@/${VERSION:-1.0}/" -e "s/@BUILD@/${BUILD_NUMBER:-1}/" native/ios/Info.plist.in > "$app/Info.plist"
 printf 'APPL????' > "$app/PkgInfo"
 
 # ---- the icon ----
@@ -72,12 +81,13 @@ xcrun actool "$PWD/$out/Assets.xcassets" --compile "$PWD/$app" --platform $sdk -
 plutil -convert binary1 "$app/Info.plist"
 
 # ---- signing ----
-if [ -n "$bare" ]; then                 # (the builder's work)
+[ -z "$made" ] || cp release/LICENSES.txt "$app/Licenses.txt"
+if [ $sdk = iphonesimulator ]; then
+    codesign --force --sign - "$app"
     echo "built $app"
     exit 0
 fi
-if [ $sdk = iphonesimulator ]; then
-    codesign --force --sign - "$app"
+if [ -n "$made" ]; then                 # (the player's work)
     echo "built $app"
     exit 0
 fi

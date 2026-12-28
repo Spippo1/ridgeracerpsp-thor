@@ -15,9 +15,10 @@
 #include <unistd.h>
 
 #include "host/host.h"
+#include "host/desktop/savedir.h"
 #include "host/sdl/sdl_pads.h"
 
-static char s_save[1024], s_res[1024], s_locale[64];
+static char s_res[1024], s_locale[64];
 static const char *s_app_dir = "Ridge Racer", *s_app_title = "Ridge Racer";
 
 void host_set_app_name(const char *dir, const char *title)
@@ -54,16 +55,6 @@ void host_init(int argc, char **argv)
         snprintf(s_res, sizeof s_res, "%s", e);
     else
         exe_dir(s_res, sizeof s_res);
-    e = getenv("RR_SAVEDIR");
-    if (e && e[0])
-        snprintf(s_save, sizeof s_save, "%s", e);
-    else if ((e = getenv("XDG_DATA_HOME")) && e[0] == '/')
-        snprintf(s_save, sizeof s_save, "%s/%s", e, s_app_dir);
-    else if ((e = getenv("HOME")) && e[0])
-        snprintf(s_save, sizeof s_save, "%s/.local/share/%s", e, s_app_dir);
-    else
-        snprintf(s_save, sizeof s_save, "%s/save", s_res);
-    host_mkdir(s_save);
 
     /* the app's id is the window's class, which a .desktop file's StartupWMClass names */
     for (i = 0; s_app_dir[i] && i < sizeof id - 1; i++)
@@ -95,7 +86,33 @@ void host_shutdown(void)
     SDL_Quit();
 }
 
-const char *host_save_dir(void) { return s_save; }
+
+const char *host_game_dir(void)
+{
+    static char dir[1000];
+    if (!dir[0])
+        exe_dir(dir, sizeof dir);
+    return dir;
+}
+
+const char *host_own_dir(void)
+{
+    static char dir[1000];
+    const char *e;
+    if (dir[0])
+        return dir;
+    if ((e = getenv("RR_HOMEDIR")) && e[0])
+        snprintf(dir, sizeof dir, "%s", e);
+    else if ((e = getenv("XDG_DATA_HOME")) && e[0] == '/')
+        snprintf(dir, sizeof dir, "%s/%s", e, s_app_dir);
+    else if ((e = getenv("HOME")) && e[0])
+        snprintf(dir, sizeof dir, "%s/.local/share/%s", e, s_app_dir);
+    else
+        snprintf(dir, sizeof dir, "%.990s/own", host_game_dir());
+    return dir;
+}
+
+const char *host_save_dir(void) { return desktop_save_dir(host_game_dir(), host_own_dir()); }
 const char *host_resource_dir(void) { return s_res; }
 const char *host_locale(void) { return s_locale; }
 

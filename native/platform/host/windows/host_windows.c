@@ -9,8 +9,8 @@
  *   pads      every game controller SDL 3 knows (host/sdl/sdl_pads.c)
  *   Alt+Enter, F11   full screen: the window without its frame over its monitor
  *
- * Saves go to %APPDATA%\Ridge Racer. A GUI program has no console: what the game reports goes to
- * log.txt there, new each run (RR_LOGFILE names another file; 0 keeps the standard error output).
+ * Saves are in "saves", beside the program (host/desktop). A GUI program has no console: what the game reports goes
+ * to log.txt there, new each run (RR_LOGFILE names another file; 0 keeps the standard error output).
  */
 #define WIN32_LEAN_AND_MEAN
 #define COBJMACROS
@@ -24,9 +24,10 @@
 #include <string.h>
 
 #include "host/host.h"
+#include "host/desktop/savedir.h"
 #include "host/sdl/sdl_pads.h"
 
-static char s_save[1024], s_res[1024], s_locale[LOCALE_NAME_MAX_LENGTH * 3];
+static char s_res[1024], s_locale[LOCALE_NAME_MAX_LENGTH * 3];
 static const char *s_app_dir = "Ridge Racer", *s_app_title = "Ridge Racer";
 static HWND s_win;
 
@@ -63,12 +64,44 @@ static int env(const char *name, char *out, size_t n)
     return out[0] != 0;
 }
 
+const char *host_game_dir(void)
+{
+    static char dir[1000];
+    WCHAR w[1024], *s;
+    if (!dir[0]) {
+        GetModuleFileNameW(NULL, w, 1024);
+        w[1023] = 0;
+        if ((s = wcsrchr(w, L'\\')) != NULL)
+            *s = 0;
+        narrow(w, dir, sizeof dir);
+    }
+    return dir;
+}
+
+const char *host_own_dir(void)
+{
+    static char dir[1000];
+    WCHAR w[MAX_PATH + 1];
+    char app[900];
+    if (!dir[0] && !env("RR_HOMEDIR", dir, sizeof dir)) {
+        if (SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, w) == S_OK) {
+            narrow(w, app, sizeof app);
+            snprintf(dir, sizeof dir, "%s\\%.90s", app, s_app_dir);
+        } else {
+            snprintf(dir, sizeof dir, "%.990s\\own", host_game_dir());
+        }
+    }
+    return dir;
+}
+
+const char *host_save_dir(void) { return desktop_save_dir(host_game_dir(), host_own_dir()); }
+
 static void log_open(void)
 {
     char path[1100];
     WCHAR w[1100];
     if (!env("RR_LOGFILE", path, sizeof path))
-        snprintf(path, sizeof path, "%s\\log.txt", s_save);
+        snprintf(path, sizeof path, "%s\\log.txt", host_save_dir());
     else if (path[0] == '0' && !path[1])
         return;
     wide(path, w, 1100);
@@ -78,25 +111,11 @@ static void log_open(void)
 
 void host_init(int argc, char **argv)
 {
-    WCHAR w[1024], *s;
+    WCHAR w[1024];
     (void)argc;
     (void)argv;
-    if (!env("RR_RESDIR", s_res, sizeof s_res)) {
-        GetModuleFileNameW(NULL, w, 1024);
-        if ((s = wcsrchr(w, L'\\')) != NULL)
-            *s = 0;
-        narrow(w, s_res, sizeof s_res);
-    }
-    if (!env("RR_SAVEDIR", s_save, sizeof s_save)) {
-        if (SHGetFolderPathW(NULL, CSIDL_APPDATA, NULL, 0, w) == S_OK) {
-            char app[900];
-            narrow(w, app, sizeof app);
-            snprintf(s_save, sizeof s_save, "%s\\%s", app, s_app_dir);
-        } else {
-            snprintf(s_save, sizeof s_save, "%.1000s\\save", s_res);
-        }
-    }
-    host_mkdir(s_save);
+    if (!env("RR_RESDIR", s_res, sizeof s_res))
+        snprintf(s_res, sizeof s_res, "%s", host_game_dir());
     log_open();
     if (GetUserDefaultLocaleName(w, LOCALE_NAME_MAX_LENGTH))
         narrow(w, s_locale, sizeof s_locale);
@@ -118,7 +137,6 @@ void host_shutdown(void)
     sdl_pads_quit();
 }
 
-const char *host_save_dir(void) { return s_save; }
 const char *host_resource_dir(void) { return s_res; }
 const char *host_locale(void) { return s_locale; }
 

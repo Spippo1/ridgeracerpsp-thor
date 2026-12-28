@@ -1,0 +1,14 @@
+        <!-- a release's (build.sh): the icon starts the first, which goes on to the game, or to the setup -->
+        <activity android:name=".LaunchActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".SetupActivity"
+            android:exported="false"
+            android:process=":setup"
+            android:theme="@style/Setup"
+            android:screenOrientation="fullUser"
+            android:configChanges="mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|fontWeightAdjustment|colorMode|grammaticalGender"/>

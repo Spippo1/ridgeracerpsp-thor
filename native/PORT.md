@@ -37,10 +37,11 @@ instruction set, no GE command words, no kernel calls, no memory map, no Sony co
 | `platform/render/{metal,vulkan,d3d,null}/` | renderers behind `rdr.h` |
 | `platform/audio/`, `platform/movie/` | voice mixer, streamed music, video playback |
 | `platform/os/` | threads, time, input, saves, dialogs, text entry, network, start-up |
-| `platform/host/` | one small interface per OS (window, input, audio out, files, UDP; on phones play without a network) |
+| `platform/host/` | one small interface per OS (window, input, audio out, files, UDP; on phones play without a network; `setup_*`: a release's first start; `desktop/`: the saves beside the game) |
 | `ios/`, `android/` | the two phone builds: packaging, signing |
 | `icon/` | the icon's picture and every system's icon, made from it by `tools/appicon.sh` |
-| `convert/` | the disc converter, run by the build |
+| `convert/` | the disc converter, run by the build, or by a release on its first start |
+| `setup/` | a release's first start: the disc checked, the data folder made and found again |
 | `tools/` | `viewdb.py` (what the decomp knows of each record), `liftdata.py` (tables out of BOOT.BIN), `coverage.py` |
 
 ## Names
@@ -75,7 +76,7 @@ the 32-bit layout from the compiler, reads the values from the user's BOOT.BIN (
 its relocations: to other tables, strings or functions) and generates `gen/rr_data.c` in the
 build folder. Zero-initialised globals are plain definitions in their owner's `.c` file.
 
-The builder (`builder/README.md`) ships the game before there is a disc, so its tables are data instead: `liftdata.py
+A release (`release/README.md`) is built before there is a disc, so its tables are data instead: `liftdata.py
 --tables FOLDER` writes the same tables empty, a list of them for the game, and a recipe without values for the
 converter. `convert/conv_tables.c` follows the recipe over the player's BOOT.BIN into the "Native"/"Tables" part of
 `rrdata.bin`, and `platform/os/tables.c` fills the tables from it at start (CMake: `RR_TABLES_DIR`). Both files carry a
@@ -84,14 +85,18 @@ source does not read it.
 
 ## The converter
 
-`convert/rrconvert.c` is a program for the build and a function (`rrc_convert`) for the builder.
+`convert/rrconvert.c` is a program for the build, and functions in a release, which converts the player's disc itself on its
+first start (`setup/setup.h`): `rrc_keep_disc` puts the files that matter into one of 0.7 GB, `rrc_convert` makes
+`rrdata.bin` from that, or from a disc image. CMake: `RR_IDENTITY`.
 
 - Pictures' lettering, streams and movies are converted on all of the computer's processors (`conv_threads.c`); the file
   comes out the same whatever their number.
 - FLAC is written by our own encoder (`conv_flac.c`) and read back to compare before it is kept.
 - ATRAC3plus, for the jingles and the movies' sound, is decoded by the ffmpeg program in a build from source
-  (`conv_at3.c`) and by the same decoder linked into the builder. It works in floating point: between processors a
-  sample in some thousands differs by one step of 65,536.
+  (`conv_at3.c`) and by the same decoder linked into a release (`setup/at3.c`, `tools/toolchains/atrac3p.sh`). It works in
+  floating point: between processors a sample in some thousands differs by one step of 65,536. A release's decoder is
+  built without its assembly and with sines and powers of our own (`convert/steady_math.h`), so a release makes the same
+  `rrdata.bin` on every system, to the bit, and knows its MD5 beforehand.
 
 ## Where a function came from
 
@@ -273,7 +278,7 @@ the host.
   (`PK_SPARE`), and whether they hear the other by Wi-Fi. When one has heard nothing by Wi-Fi for a quarter of a second,
   both send by both ways until it is back, so a race goes on when the Wi-Fi drops; the others guess for about 20 ticks. In
   the lobby a way that stays silent for three seconds is left for Bluetooth, and a better one is looked for again. This also
-  serves phones that share a router, when they are near enough. Builder 0.91's game passes over these packets: it plays
+  serves phones that share a router, when they are near enough. The game of version 0.91 passes over these packets: it plays
   with this one, without a spare way.
 - `RR_NEAR=only` sends nothing over the network, to try the links between phones.
 - Bluetooth loses nothing, so what is held up would hold up all that follows: `near.c` lets no more than six packets wait
