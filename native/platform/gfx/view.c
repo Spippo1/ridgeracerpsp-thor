@@ -10,22 +10,86 @@
 
 enum { GAME_W = 480, GAME_H = 272 };
 enum { MIRROR_H = 52, COLUMN_H = 155 };         /* a race's mirror and the columns at the sides, from the top */
+/* The largest of the cars' meters is 128 x 121 in the lower right corner, just below the last of the lap times. */
+enum { METER_W = 128, LAPS_H = 150, METER_H = GAME_H - LAPS_H };
+#define METER_LEAST 0.55f               /* it gets no smaller than this to make room for a thumb */
+enum { LIMIT_X = 300, LIMIT_CAR = 55 }; /* the time limit's right edge; half of the player's car, from the middle */
 /* The race's display on a large screen. One of its pixels is at most two points, which it is in a window of 960 x 544,
    until 480 of them, not 272, fill the window's height; from there on it keeps that share of the window. */
 #define RACE_POINTS 2.0f
 #define RACE_LEAST  (272.0f / 480.0f)
 
-static RrView s_view = { 0, 0, GAME_W, GAME_H, GAME_W, GAME_H, 1, 1, 1, GAME_W, GAME_H, 0, 0, 0, GAME_W, GAME_H, 0, 1, 0, 1, 0, 1 };
+static RrView s_view = { 0, 0, GAME_W, GAME_H, GAME_W, GAME_H, 1, 1, 1, GAME_W, GAME_H, 0, 0, 0, GAME_W, GAME_H, 0, 1, 0, 1, 0, 1, GAME_W, 1 };
 static int s_nextW = GAME_W, s_nextH = GAME_H;
 static float s_nextLens = 1.0f, s_nextPoint = 1.0f;
 static float s_nextSafe[4];             /* left, top, right, bottom, in pixels */
 static float s_nextFootX, s_nextFootK = 1.0f, s_nextFootY;
+static float s_nextWheel[3];            /* the middle and the reach, in game pixels */
+static float s_meterX, s_meterK;        /* where the meter is going */
+static int s_steered;                   /* a thumb was on the wheel in the last tick */
 static int s_begun;                     /* a tick has been submitted: changes wait for the next */
+
+/* Whether the wheel w is on a meter whose corner is at x and bottom. */
+static int wheel_on(const float w[3], float x, float k, float bottom)
+{
+    return w[0] + w[2] > x - METER_W * k && w[0] - w[2] < x && w[1] + w[2] > bottom - METER_H * k && w[1] - w[2] < bottom;
+}
+
+/* The car's meter. It ends below the lap times. A thumb that steers lies in the same corner, so the meter then goes to
+   the wheel's left, as large as there is room beside the car, or in an upright window beside the pedals. It stays there
+   until it is in the way again, or another thumb leaves it more room. */
+static void place_meter(RrView *v)
+{
+    const float gap = 3.0f, *w = s_nextWheel;
+    float laps[4], corner = v->safe_x1 - v->x0, bottom = v->safe_y1 - v->y0, most, x, k;
+    int steered = w[2] > 0.0f;
+
+    gfx_view_place(v, GFX_ANCHOR_RACE | GFX_ANCHOR_TOP | GFX_ANCHOR_RIGHT, laps);
+    most = v->race_k * (v->edge_k > 1.45f ? 1.45f : v->edge_k);
+    most = fminf(most, (bottom - laps[3] - LAPS_H * laps[2]) / METER_H);
+    x = corner;
+    k = most;
+    if (steered && wheel_on(w, x, k, bottom)) {
+        float below = (bottom - (w[1] + w[2] + gap)) / METER_H;
+        float left = w[0] - w[2] - gap, right = w[0] + w[2] + gap;
+        float least = METER_LEAST * most;
+        float beside = (left - (v->tall ? v->foot_x : v->w * 0.5f + LIMIT_CAR)) / METER_W, past = (corner - right) / METER_W;
+
+        if (below >= 0.75f * most) {
+            k = below;
+        } else if (past > beside) {
+            k = fmaxf(fminf(past, most), least);
+        } else {
+            k = fmaxf(fminf(beside, most), least);
+            x = left;
+        }
+    }
+    if (v->foot_x > 0.0f && s_meterK > 0.0f && s_meterK <= most && s_meterX <= corner) {
+        /* the touch controls are there: it stays where it is */
+        int fits = !steered || !wheel_on(w, s_meterX, s_meterK, bottom);
+
+        if (fits && (!steered || s_steered || s_meterK >= 0.9f * k)) {
+            x = s_meterX;
+            k = s_meterK;
+        }
+    }
+    s_steered = steered;
+    s_meterX = x;
+    s_meterK = k;
+    if (v->foot_x > 0.0f && v->meter_k > 0.0f && fabsf(x - v->meter_x) + fabsf(k - v->meter_k) * METER_W > 0.5f) {
+        x = v->meter_x + (x - v->meter_x) * 0.2f;       /* on its way */
+        k = v->meter_k + (k - v->meter_k) * 0.2f;
+    }
+    v->meter_x = x;
+    v->meter_k = k;
+}
 
 void gfx_view_next(void)
 {
     RrView *v = &s_view;
 
+    if (v->win_w != s_nextW || v->win_h != s_nextH)
+        v->meter_k = s_meterK = 0.0f;   /* a phone that is turned: the meter begins anew */
     v->win_w = s_nextW;
     v->win_h = s_nextH;
     v->lens = s_nextLens;
@@ -62,6 +126,7 @@ void gfx_view_next(void)
     v->race_k = v->race_k < RACE_LEAST ? RACE_LEAST : v->race_k > 1.0f ? 1.0f : v->race_k;
     if (v->tall)
         v->race_top = MIRROR_H * v->edge_k * v->race_k;
+    place_meter(v);
     s_begun = 1;
 }
 
@@ -106,6 +171,13 @@ void rr_view_foot(float x, float k, float y)
     s_nextFootY = y;
 }
 
+void rr_view_wheel(float x, float y, float r)
+{
+    s_nextWheel[0] = x;
+    s_nextWheel[1] = y;
+    s_nextWheel[2] = r;
+}
+
 /* An upright window: everything by an edge is larger. The race's display has the mirror above it, and what it shows
    at the lower edge is a little smaller, for the car's sake, and clear of the pedals. */
 static void place_tall(const RrView *v, int anchor, float p[4])
@@ -117,6 +189,9 @@ static void place_tall(const RrView *v, int anchor, float p[4])
         k = k > 1.45f ? 1.45f : k;
         if ((anchor & GFX_ANCHOR_LEFT) && v->foot_y > 0.0f)
             bottom = v->h - v->foot_y;
+        if (!(anchor & (GFX_ANCHOR_LEFT | GFX_ANCHOR_RIGHT))
+            && v->meter_x - METER_W * v->meter_k < v->w * 0.5f + (LIMIT_X - GAME_W / 2) * k * v->race_k)
+            bottom -= METER_H * v->meter_k;     /* the time limit, above the meter where both have no room */
     }
     if (anchor & (GFX_ANCHOR_RACE | GFX_ANCHOR_MIRROR))
         k *= v->race_k;
@@ -140,6 +215,10 @@ void gfx_view_place(const RrView *v, int anchor, float p[4])
         p[0] = p[2] = fmaxf(v->w / GAME_W, v->h / GAME_H);
         p[1] = (v->w - GAME_W * p[0]) * 0.5f;
         p[3] = (v->h - GAME_H * p[2]) * 0.5f;
+    } else if (anchor & GFX_ANCHOR_METER) {
+        p[0] = p[2] = v->meter_k;
+        p[1] = v->meter_x - GAME_W * v->meter_k;
+        p[3] = v->safe_y1 - v->y0 - GAME_H * v->meter_k;
     } else if (v->tall && anchor != GFX_ANCHOR_CENTRE) {
         place_tall(v, anchor, p);
     } else {

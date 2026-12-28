@@ -211,6 +211,9 @@ times the size when the disc is converted (`convert/conv_type.c`, `conv_font.c`)
 - `rr_view_safe` says what a phone's camera and corners hide. The picture still fills the screen; what
   `gfx_anchor` puts by an edge keeps clear, and a tap on it must be looked for from the same edges (`TouchTapped`).
 - The signs for pause and view stand below the rear mirror where there is one (`os_touch_below`).
+- The car's meter has an anchor of its own (`GFX_ANCHOR_METER`, `place_meter` in `platform/gfx/view.c`). It ends below the
+  lap times, and moves to the left of the wheel, or shrinks beside it, when the wheel would lie on it. It stays there until it is
+  in the way again. In an upright window the time limit goes above it where both have no room side by side.
 - A controller or keyboard takes over when it is used, and the touch controls go until the next touch.
 
 ## Phones

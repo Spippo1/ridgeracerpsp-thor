@@ -35,6 +35,8 @@ typedef struct RrView {
     float race_top;             /* and there the race's display begins this far below the top: the mirror is above it */
     float race_k;               /* the race's display and mirror are drawn this much smaller, on top of edge_k: 1 in a
                                    window of up to 960 x 544 points, down to 272 / 480 on a large screen */
+    float meter_x, meter_k;     /* the car's meter: where the right edge of its 480 x 272 is, from the window's left
+                                   edge, and its scale. In the lower right corner, unless a thumb steers there */
 } RrView;
 
 /* This frame's view. It changes only between frames. */
@@ -46,6 +48,9 @@ void rr_view_point(float pixels);
 /* The same for how much of each edge is hidden, in the window's pixels, and for the pedals' corner. */
 void rr_view_safe(float left, float top, float right, float bottom);
 void rr_view_foot(float x, float k, float y);
+/* The same for the wheel under the player's thumb: its middle from the window's upper left corner and how far it
+   reaches, in game pixels. r is 0 without a thumb. */
+void rr_view_wheel(float x, float y, float r);
 
 /* Where gfx_anchor(anchor) puts the 480 x 272: x * sx + ox and y * sy + oy, in game pixels like x0 to y1. */
 void rr_view_place(int anchor, float *sx, float *ox, float *sy, float *oy);

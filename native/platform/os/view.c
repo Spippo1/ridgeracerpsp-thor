@@ -72,6 +72,8 @@ void os_view_update(void)
         rr_view_safe(edge[0], edge[1], edge[2], edge[3]);
         os_touch_foot(&x, &k, &y);
         rr_view_foot(x, k, y);
+        os_touch_wheel(&x, &y, &k);
+        rr_view_wheel(x, y, k);
     }
 }
 

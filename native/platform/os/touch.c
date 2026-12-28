@@ -41,6 +41,7 @@
 #define WHEEL_LEAST   24.0f             /* the same beside the edge of the screen */
 #define WHEEL_EDGE    6.0f              /* a thumb gets no nearer to the edge */
 #define WHEEL_RIM     44.0f             /* the rim's middle in the wheel's drawing, which is 100 wide */
+#define WHEEL_GLOW    8.0f              /* what is drawn reaches this far past the rim's middle */
 #define WHEEL_TURN    (90.0f * 3.14159265f / 180.0f)        /* at full lock; 120 would look like none */
 #define PEDAL_ZONE    0.3f              /* of the screen's width */
 #define TAP_TICKS     15                /* a quarter of a second */
@@ -760,6 +761,18 @@ void os_touch_foot(float *x, float *k, float *y)
         *x = (p.right + 6) * s.game;
         *k = fminf(fmaxf((v->w / 2 - 70 - *x) / 115, 0.6f), 1);
         *y = (s.h - p.boost.y + 8) * s.game;
+    }
+}
+
+/* The wheel with its glow, for the car's meter to keep clear of. */
+void os_touch_wheel(float *x, float *y, float *r)
+{
+    *x = *y = *r = 0;
+    if (s_active && s_driving && has(ROLE_WHEEL)) {
+        float game = screen().game;
+        *x = s_wheel_x * game;
+        *y = s_wheel_y * game;
+        *r = (s_wheel_r + WHEEL_GLOW) * game;
     }
 }
 
