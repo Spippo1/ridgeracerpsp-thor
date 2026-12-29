@@ -127,15 +127,6 @@ On a phone it is played with the thumbs, held either way:
 - **macOS, iPhone and iPad (Metal), Windows (Direct3D 12, or Direct3D 11 without it), Linux and Android (Vulkan)**
   from one source.
 
-### Not done
-
-- **Races without a network** are for phones and tablets. Computers do not take part: they need the network.
-- **Races between iPhones** look for each other only among the 254 nearest addresses of the network: finding others by
-  broadcast needs a permission from Apple.
-- **Smoothness on Windows.** In a virtual machine with a 64 Hz display the game kept its 60 ticks a second, but showed
-  about 57 pictures a second and many came late.
-- **Lettering:** the logos and the race display are still the disc's own pictures.
-
 ### Getting it
 
 **[Download the game](https://github.com/jeff-strutb/ridgeracerpsp/releases/latest).** It is finished: there is nothing to
