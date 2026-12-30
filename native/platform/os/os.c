@@ -59,6 +59,7 @@ static uint64_t now_ns(void)
 void os_time_init(void)
 {
     s_start = host_ticks_ns();
+    s_away = 0;                         /* opening the window counted too, and the clock would begin before 0 */
     s_show = s_refresh;
     s_due = 0;
 }
