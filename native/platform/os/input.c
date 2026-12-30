@@ -93,6 +93,7 @@ static uint32_t s_swallow;              /* buttons of a closed dialog not let go
 static uint32_t s_acts;                 /* the actions held at the last tick */
 static int      s_repeat;               /* frames until a held direction counts again */
 static uint32_t s_edge_all, s_edge_pad;
+static uint32_t s_menu_held;            /* menu_buttons at the last tick, whether the pause menu was open or not */
 static int      s_chars[32], s_ch, s_ct;
 static int      s_raw_key;              /* went down this frame, whatever they are assigned to */
 static unsigned s_raw_pad, s_pad_was;
@@ -820,6 +821,7 @@ void os_input_frame(void)
 {
     host_pad p;
     uint32_t keys = 0, pads = 0, arrows = 0, prev_all = s_all, prev_pad = s_pad_only, dirs, touch, game, script, any = 0;
+    uint32_t own;
     float x, y, steer;
     int i, typed = 0, race;
 
@@ -895,8 +897,13 @@ void os_input_frame(void)
     s_all = game | arrows;
     s_ask_menu = os_touch_controls() || s_tapped[0x70] || (script & S_MENU) || (s_tapped[0x1B] && !os_touch_screen()) ||
                  ((s_raw_pad & (HOST_PAD_L3 | HOST_PAD_R3)) && (p.buttons & HOST_PAD_L3) && (p.buttons & HOST_PAD_R3));
-    if (os_menu_open())
-        s_pad_only = s_all = arrows | script | menu_buttons(&p) | touch;
+    own = menu_buttons(&p);
+    if (os_menu_open()) {
+        s_pad_only = s_all = arrows | script | own | touch;
+        prev_all |= s_menu_held;        /* the Escape that opened it is still down, and is not the one that closes it */
+        prev_pad |= s_menu_held;
+    }
+    s_menu_held = own;
     /* the stick moves through the dialogs too */
     dirs = (p.lx < -0.6f ? OS_PAD_LEFT : 0) | (p.lx > 0.6f ? OS_PAD_RIGHT : 0) | (p.ly < -0.6f ? OS_PAD_UP : 0) |
            (p.ly > 0.6f ? OS_PAD_DOWN : 0);
