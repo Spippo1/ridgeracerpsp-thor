@@ -35,12 +35,17 @@ typedef struct RrView {
     float race_top;             /* and there the race's display begins this far below the top: the mirror is above it */
     float race_k;               /* the race's display and mirror are drawn this much smaller, on top of edge_k: 1 in a
                                    window of up to 960 x 544 points, down to 272 / 480 on a large screen */
+    float menu_k;               /* the same for the menus, the loading screen and the dialogs, which stay a little larger;
+                                   1 in an upright window, where they are arranged anew */
     float meter_x, meter_k;     /* the car's meter: where the right edge of its 480 x 272 is, from the window's left
                                    edge, and its scale. In the lower right corner, unless a thumb steers there */
 } RrView;
 
 /* This frame's view. It changes only between frames. */
 const RrView *rr_view(void);
+/* The same as the menus have it: drawn menu_k as large there is more room in the window, by so much. What is laid out by
+   these edges is drawn under GFX_ANCHOR_MENU. */
+RrView rr_view_menu(void);
 /* The platform's: the window's size and the setting for the next frame. */
 void rr_view_update(int win_w, int win_h, float lens);
 /* The same for how many of the window's pixels are a point, the size things have on the desk or in the hand. */

@@ -469,11 +469,11 @@ float os_ui_hint_line(GfxList *l, float x, float y, float size, const char *text
 
 void os_ui_hints_below(GfxList *l, const char *text, float y)
 {
-    float k = rr_view()->tall ? os_ui_page_scale() : 1;
+    float k = os_ui_page_scale();
 
     if (os_touch_active()) {            /* buttons as large as a finger, whatever the page's size */
         gfx_place(l, 1, 0, 1, 0);
-        os_touch_hints(l, text, rr_view()->tall ? 136 + (y + 24 - 136) * k : y + 13);
+        os_touch_hints(l, text, 136 + (y + (rr_view()->tall ? 24 : 13) - 136) * k);
         return;
     }
     os_ui_hint_line(l, 240 - os_ui_hint_line(l, 0, 0, 13, text, 0) / 2, y + 5, 13, text, 1);
@@ -481,8 +481,8 @@ void os_ui_hints_below(GfxList *l, const char *text, float y)
 
 void os_ui_hints(GfxList *l, const char *text) { os_ui_hints_below(l, text, 244); }
 
-/* ---- larger pages in an upright window ---- */
-float os_ui_page_scale(void) { return 1 + (rr_view()->edge_k - 1) * 0.6f; }
+/* ---- larger pages in an upright window, smaller ones on a large screen ---- */
+float os_ui_page_scale(void) { return (1 + (rr_view()->edge_k - 1) * 0.6f) * rr_view()->menu_k; }
 
 void os_ui_page(GfxList *l, float k, float mid_y) { gfx_place(l, k, 240 * (1 - k), k, mid_y * (1 - k)); }
 

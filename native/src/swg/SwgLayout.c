@@ -11,7 +11,8 @@
  *     touch and are of one clip) do so as one.
  *
  * All of that is told from where things are, never from what they are called. In a window of the
- * original's shape nothing changes. In an upright one the page is arranged anew: SwgTall.c.
+ * original's shape nothing changes. In an upright one the page is arranged anew: SwgTall.c. So it is on a large screen,
+ * where all is smaller: SwgWide.c.
  *
  * Each thing is named for gfx_object by its clip and its place in it. While it moves it is drawn where it
  * is exactly; at rest on whole pixels, as the original did. */
@@ -45,7 +46,8 @@ typedef struct Item {
 
 struct SwgLayout {
     uint32_t tick;
-    uint8_t measuring, anchored, tall;
+    uint8_t measuring, anchored;
+    uint8_t placed;             /* each thing has a scale and shift of its own: an upright window, or a large screen */
     Item *items;
     int32_t count, capacity, next;
     Item *current;
@@ -353,13 +355,12 @@ static void solve(SwgLayout *self, const RrView *v)
     }
 }
 
-/* An upright window: every thing has a scale and shift of its own. What covers the screen or lies all across it
-   goes on to the window's edges. */
-static void solve_tall(SwgLayout *self)
+/* The list's shade, which tells that the page has a list, or -1. *lid: what covers the page after that: all behind it
+   is of a question. */
+static int32_t find_list(const SwgLayout *self, int32_t *lid)
 {
-    int32_t list = -1, lid = INT32_MAX;
-    join_lists(self);
-    join_halves(self);
+    int32_t list = -1;
+    *lid = INT32_MAX;
     for (int32_t i = 0; i < self->count; i++) {
         const Item *a = &self->items[i];
         if (a->clip->world.cxform.am <= 0.0f || a->kind == SWG_DRAWN_NOTHING)
@@ -367,24 +368,58 @@ static void solve_tall(SwgLayout *self)
         if (list < 0 && SwgTallIsSide(a->clip))
             list = i;
         else if (list >= 0 && a->wide && a->tall && !SwgTallIsGround(a->clip)) {
-            lid = i;
+            *lid = i;
             break;
         }
     }
+    return list;
+}
+
+static SwgThing thing_of(const Item *a, int over)
+{
+    const Box *b = &a->whole;
+    return (SwgThing){ .clip = a->clip, .sprite = a->sprite, .known = a->known,
+                       .cover = a->wide && a->tall && a->kind != SWG_DRAWN_NOTHING,
+                       .band = a->straight && a->wide && !a->tall, .over = over,
+                       .x0 = b->x0, .y0 = b->y0, .x1 = b->x1, .y1 = b->y1 };
+}
+
+/* An upright window: every thing has a scale and shift of its own. What covers the screen or lies all across it
+   goes on to the window's edges. */
+static void solve_tall(SwgLayout *self)
+{
+    int32_t list, lid;
+    join_lists(self);
+    join_halves(self);
+    list = find_list(self, &lid);
     SwgTallPage(list >= 0);
     for (int32_t i = 0; i < self->count; i++) {
         Item *a = &self->items[i];
         const Box *b = &a->whole;
-        int stripe = a->straight && a->wide != a->tall;
+        SwgThing t = thing_of(a, i > lid);
         a->fit.placed = 1;
-        if (stripe)
+        if (a->straight && a->wide != a->tall)
             a->fit.edges = open_edges(a);
-        a->fit.at = SwgTallSpot(&(SwgThing){ .clip = a->clip, .sprite = a->sprite, .known = a->known,
-                                             .cover = a->wide && a->tall && a->kind != SWG_DRAWN_NOTHING,
-                                             .band = stripe && a->wide, .over = i > lid,
-                                             .x0 = b->x0, .y0 = b->y0, .x1 = b->x1, .y1 = b->y1 }, &a->fit.edges);
+        a->fit.at = SwgTallSpot(&t, &a->fit.edges);
         if (!a->known && a->kind != SWG_DRAWN_NOTHING)
             a->hidden = b->x0 < 0.0f || b->x0 >= STAGE_W || b->y0 < 0.0f || b->y0 >= STAGE_H;
+    }
+}
+
+/* A large screen: the page is solved in the room that the window has at the menus' scale, and then each of its parts goes
+   to its place there, by a scale and shift of its own. */
+static void solve_wide(SwgLayout *self)
+{
+    const RrView room = rr_view_menu();
+    int32_t list, lid;
+    solve(self, &room);
+    list = find_list(self, &lid);
+    SwgWidePage(list >= 0, list >= 0 ? self->items[list].whole.x1 : 0.0f);
+    for (int32_t i = 0; i < self->count; i++) {
+        Item *a = &self->items[i];
+        SwgThing t = thing_of(a, i > lid);
+        a->fit.placed = 1;
+        a->fit.at = SwgWideSpot(&t, a->fit.dx, a->fit.dy, &a->fit.edges);
     }
 }
 
@@ -396,7 +431,7 @@ void SwgLayout_Measure(SwgLayout *self, Movie *movie, int own)
     self->tick++;
     self->count = self->next = 0;
     self->current = NULL;
-    self->tall = 0;
+    self->placed = 0;
     if (!own || movie->stopped)
         return;
     int mode = movie->mode;
@@ -407,9 +442,11 @@ void SwgLayout_Measure(SwgLayout *self, Movie *movie, int own)
     self->measuring = 0;
     if (self->anchored || self->count == 0)
         return;
-    self->tall = (uint8_t)v->tall;
+    self->placed = v->tall || v->menu_k < 1.0f;
     if (v->tall)
         solve_tall(self);
+    else if (v->menu_k < 1.0f)
+        solve_wide(self);
     else if (v->x0 < 0.0f || v->y0 < 0.0f)
         solve(self, v);
 }
@@ -481,7 +518,7 @@ void SwgLayout_ItemEnd(SwgLayout *self, const SwgPlacement *p)
             self->said[text] = (struct Said){ s->box, 1 };
     }
     self->current = NULL;
-    if (self->tall)
+    if (self->placed)
         gfx_place(gfx_frame(), 1.0f, 0.0f, 1.0f, 0.0f);
     SwgNameDrawing(NULL, 0);            /* what the game drew there may have left a name */
 }
@@ -523,13 +560,19 @@ void SwgLayout_Get(const SwgLayout *self, int i, SwgDrawn *out)
     out->y1 = (b->y1 - STAGE_H / 2) * s + STAGE_H / 2 + it->fit.dy;
 }
 
-/* In an upright window: back by the scale and shift of what is nearest to the point. */
+/* Where things have a scale and shift of their own: back by those of what is nearest to the point. */
 void SwgLayout_Point(const SwgLayout *self, float *x, float *y)
 {
     const Item *best = NULL;
     float least = 1e9f;
-    if (!self->tall)
+    SwgSpot rows;
+    if (!self->placed)
         return;
+    if (!rr_view()->tall && SwgWideInList(*x, &rows)) {
+        *x = (*x - rows.ox) / rows.sx;
+        *y = (*y - rows.oy) / rows.sy;
+        return;
+    }
     for (int32_t i = 0; i < self->count; i++) {
         const Item *a = &self->items[i];
         const SwgSpot *s = &a->fit.at;
@@ -545,7 +588,9 @@ void SwgLayout_Point(const SwgLayout *self, float *x, float *y)
     }
     if (best) {
         const SwgSpot *s = &best->fit.at;
-        *x = SwgTallRowX(s, (*x - s->ox) / s->sx);
+        *x = (*x - s->ox) / s->sx;
+        if (rr_view()->tall)
+            *x = SwgTallRowX(s, *x);
         *y = (*y - s->oy) / s->sy;
     }
 }

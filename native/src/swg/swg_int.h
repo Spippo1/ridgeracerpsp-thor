@@ -45,7 +45,7 @@ void SwgLayout_Point(const SwgLayout *self, float *x, float *y);
 void swg_cut(MovieController *clip);
 int swg_draws_itself(const SwgRenderer *r);     /* its drawSprite is the player's own */
 
-/* ---- SwgTall.c: the parts of a page in an upright window ---- */
+/* ---- SwgTall.c: the parts of a page, and where they are in an upright window ---- */
 typedef struct SwgThing {
     const MovieController *clip;
     int sprite, known;          /* sprite -1: a text; known: its box is */
@@ -53,11 +53,33 @@ typedef struct SwgThing {
     int over;                   /* behind it is something that covers the page: it is of a question */
     float x0, y0, x1, y1;
 } SwgThing;
+typedef enum SwgPart {
+    SWG_PART_COVER, SWG_PART_GROUND,            /* the background, and the patterns that move on it */
+    SWG_PART_MIDDLE,                            /* a question, or a page without a list */
+    SWG_PART_CODE,                              /* the driver's, on the way to the tours */
+    SWG_PART_HEAD, SWG_PART_NAME, SWG_PART_PALE,        /* the title's shade, the page's name, the menu's in large */
+    SWG_PART_SIDE, SWG_PART_BAND, SWG_PART_ROWS, SWG_PART_VALUE,        /* the list: shade, chosen row, rows, their values */
+    SWG_PART_STRIPE, SWG_PART_PANEL, SWG_PART_BARS,     /* what the list is about; bars that belong to its rows */
+    SWG_PART_HELP,
+    SWG_PART_MENU_HEAD, SWG_PART_MENU           /* the main menu's, see SwgMenuPartOf */
+} SwgPart;
+typedef enum SwgMenuPart { SWG_MENU_LOGO, SWG_MENU_ARROWS, SWG_MENU_STRIPE, SWG_MENU_DRUM } SwgMenuPart;
+SwgPart SwgPartOf(const SwgThing *t, int list);         /* list: the page has one */
+SwgMenuPart SwgMenuPartOf(const SwgThing *t);
+int SwgClipIn(const MovieController *clip, const char *name);   /* the clip or one around it has name in its name */
 void SwgTallPage(int list);     /* before a drawing; list: the page has one */
 int SwgTallIsSide(const MovieController *clip);     /* the shade behind a list, which tells that there is one */
 int SwgTallIsGround(const MovieController *clip);   /* a pattern that moves behind the page */
 SwgSpot SwgTallSpot(const SwgThing *t, uint8_t *edges);
 float SwgTallRowX(const SwgSpot *s, float x);
+
+/* ---- SwgWide.c: the parts of a page on a large screen ---- */
+/* before a drawing; side: the right edge of the list's shade */
+void SwgWidePage(int list, float side);
+/* dx, dy: how far the thing is moved out already, in the menus' room (rr_view_menu). */
+SwgSpot SwgWideSpot(const SwgThing *t, float dx, float dy, uint8_t *edges);
+/* A point beside the list belongs to its rows. */
+int SwgWideInList(float x, SwgSpot *rows);
 
 /* The name of the thing in hand; fx, fy: what its place has beyond whole pixels while it moves, which
    the drawing functions, taking whole ones, add; and the box around what they drew. */

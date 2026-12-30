@@ -67,6 +67,7 @@ void ScreenMgr_ShowLoadingScreen(ScreenMgr *self)
         CLoading_Setup(&g_loadingScreen, movie, CPackage_FindFile(&g_menuPackage, "SwgTex"));
     }
     CBaseMenu_Step(&g_loadingScreen.base);
+    LoadingDrawRace();
 }
 
 /* @from 0x017c88
@@ -76,6 +77,7 @@ void ScreenMgr_RestartLoadingScreen(ScreenMgr *self)
     self->loadingScreenPending = 1;
     g_loadingScreen.restartRequested = true;
     CLoading_Close(&g_loadingScreen);
+    LoadingSetRace(0, 0, 0);
 }
 
 /* @from 0x017cb8 */

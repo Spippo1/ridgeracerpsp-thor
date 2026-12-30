@@ -228,6 +228,7 @@ static void draw_colour_number(CMainMenu *m, int car)
     TextStyle style;
 
     begin_2d(gfx_frame());
+    SwgMoviePlaceCorner();
     ResetStyle(&style);
     SelectFirstGlyphSet(&style);
     SetTextures(&style, m->base.textures);

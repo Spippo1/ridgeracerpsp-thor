@@ -392,9 +392,8 @@ typedef struct Page {
 
 static Page page(void)
 {
-    Page p = { 1, 24, 20, 432, 224, 52, 47 };
+    Page p = { os_ui_page_scale(), 24, 20, 432, 224, 52, 47 };
     if (rr_view()->tall) {
-        p.k = os_ui_page_scale();
         p.w = 480 / p.k - 12;
         p.x = 240 - p.w / 2;
         p.h = s_state == ST_LIST ? 288 : 176;

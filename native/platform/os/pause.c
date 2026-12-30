@@ -179,7 +179,7 @@ static void rows_now(void)
 
 static void lay_out(void)
 {
-    const RrView *v = rr_view();
+    const RrView menu = rr_view_menu(), *v = &menu;
     float room;
 
     s_l.controls = !os_touch_screen() || os_input_has_pad();
@@ -284,11 +284,11 @@ static void leave(void)
 
 void os_menu_mouse(float x, float y, int click)
 {
-    const RrView *v = rr_view();
+    const RrView v = rr_view_menu();
     if (!s_open)
         return;
-    s_x = v->x0 + x * v->w;
-    s_y = v->y0 + y * v->h;
+    s_x = v.x0 + x * v.w;
+    s_y = v.y0 + y * v.h;
     s_moved = 1;
     s_clicked |= click;
 }
@@ -448,6 +448,7 @@ void os_menu_step(void)
     {
         float x, y;
         if (os_ui_tap(&x, &y)) {
+            os_ui_on_page(rr_view()->menu_k, 136, &x, &y);
             s_x = x;
             s_y = y;
             s_moved = s_clicked = 1;
@@ -616,7 +617,7 @@ static void draw_behind(GfxList *l)
         v[1] = (GfxVtx){ .x = 480, .y = 272, .u = s_soft[1]->w, .v = s_soft[1]->h, .color = WHITE };
         gfx_draw_2d(l, GFX_SPRITES, GFX_V_COLOR | GFX_V_UV, v, 2);
         gfx_tex_func(l, GFX_TF_MODULATE, 1);
-        gfx_anchor(l, GFX_ANCHOR_CENTRE);
+        gfx_anchor(l, GFX_ANCHOR_MENU);
     } else {                            /* lost with the graphics device */
         fill(l, w, 0xff909090u);
     }
@@ -789,7 +790,7 @@ void os_menu_draw(GfxList *l)
 {
     lay_out();                          /* the window may have been resized */
     os_ui_begin(l);
-    gfx_anchor(l, GFX_ANCHOR_CENTRE);
+    gfx_anchor(l, GFX_ANCHOR_MENU);
     gfx_shade_smooth(l, 1);
     draw_behind(l);
     fill(l, s_l.panel, 0xd0ffffffu);

@@ -95,6 +95,9 @@ On a phone it is played with the thumbs, held either way:
 - **A race display that fits the screen.** Small windows and phones show it as large as the PSP did. On a larger screen
   the position, times, course map, mirror and speedometer take up less of the picture, down to a little over half.
   The speedometer keeps clear of the lap times, and moves aside for the thumb that steers.
+- **Menus laid out for large screens.** Titles in the corners, the list at the left edge, the car or course on a stage of
+  its own with its figures below, and most lines of help in full without scrolling. The loading screen names the course
+  and the car.
 - **High-resolution lettering.** The menus' two fonts are drawn anew, fitted to the original's shapes, weights and
   widths, on true baselines, in all five languages.
 - **Controllers.** Xbox, PlayStation and Switch controllers, with gas and brake on the triggers. The one used last

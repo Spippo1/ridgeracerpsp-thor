@@ -95,15 +95,15 @@ void os_msg_draw(GfxList *l)
         "Es ist ein Fehler aufgetreten.", "Si è verificato un errore."
     };
     char text[640], raw[600];
-    /* in an upright window a narrower page, larger, and no higher than it has to be */
+    /* in an upright window a narrower page, larger, and no higher than it has to be; on a large screen a smaller one */
     float k = os_ui_page_scale(), w = 420, y = 48, h = 176;
     int n;
     if (rr_view()->tall) {
         w = 480 / k - 12;
         y = 58;
         h = 156;
-        os_ui_page(l, k, 136);
     }
+    os_ui_page(l, k, 136);
     if (s_msg->mode == 0)
         snprintf(raw, sizeof raw, "%s\n(%08X)", err[os_dialog_lang(s_msg->language)], (unsigned)s_msg->error);
     else

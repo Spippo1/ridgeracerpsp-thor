@@ -18,8 +18,10 @@ enum { LIMIT_X = 300, LIMIT_CAR = 55 }; /* the time limit's right edge; half of 
    until 480 of them, not 272, fill the window's height; from there on it keeps that share of the window. */
 #define RACE_POINTS 2.0f
 #define RACE_LEAST  (272.0f / 480.0f)
+/* The menus go the same way, to 432 lines: they are read, not glanced at. */
+#define MENU_LEAST  (272.0f / 432.0f)
 
-static RrView s_view = { 0, 0, GAME_W, GAME_H, GAME_W, GAME_H, 1, 1, 1, GAME_W, GAME_H, 0, 0, 0, GAME_W, GAME_H, 0, 1, 0, 1, 0, 1, GAME_W, 1 };
+static RrView s_view = { 0, 0, GAME_W, GAME_H, GAME_W, GAME_H, 1, 1, 1, GAME_W, GAME_H, 0, 0, 0, GAME_W, GAME_H, 0, 1, 0, 1, 0, 1, 1, GAME_W, 1 };
 static int s_nextW = GAME_W, s_nextH = GAME_H;
 static float s_nextLens = 1.0f, s_nextPoint = 1.0f;
 static float s_nextSafe[4];             /* left, top, right, bottom, in pixels */
@@ -87,6 +89,7 @@ static void place_meter(RrView *v)
 void gfx_view_next(void)
 {
     RrView *v = &s_view;
+    float k;
 
     if (v->win_w != s_nextW || v->win_h != s_nextH)
         v->meter_k = s_meterK = 0.0f;   /* a phone that is turned: the meter begins anew */
@@ -118,12 +121,12 @@ void gfx_view_next(void)
     if (v->tall) {
         /* 1.7 is a race's two columns beside each other; in a less upright window, so much that the mirror and they
            end above the middle, where the road is */
-        float k = (v->h * 0.42f - (v->safe_y0 - v->y0)) / (MIRROR_H + COLUMN_H);
-
+        k = (v->h * 0.42f - (v->safe_y0 - v->y0)) / (MIRROR_H + COLUMN_H);
         v->edge_k = k < 1.0f ? 1.0f : k > 1.7f ? 1.7f : k;
     }
-    v->race_k = RACE_POINTS * s_nextPoint * v->h / ((float)v->win_h * v->edge_k);
-    v->race_k = v->race_k < RACE_LEAST ? RACE_LEAST : v->race_k > 1.0f ? 1.0f : v->race_k;
+    k = RACE_POINTS * s_nextPoint * v->h / (float)v->win_h;
+    v->race_k = fminf(fmaxf(k / v->edge_k, RACE_LEAST), 1.0f);
+    v->menu_k = v->tall ? 1.0f : fminf(fmaxf(k, MENU_LEAST), 1.0f);
     if (v->tall)
         v->race_top = MIRROR_H * v->edge_k * v->race_k;
     place_meter(v);
@@ -133,6 +136,26 @@ void gfx_view_next(void)
 const RrView *rr_view(void)
 {
     return &s_view;
+}
+
+RrView rr_view_menu(void)
+{
+    const float cx = GAME_W * 0.5f, cy = GAME_H * 0.5f, k = s_view.menu_k;
+    RrView v = s_view;
+
+    v.x0 = cx + (v.x0 - cx) / k;
+    v.x1 = cx + (v.x1 - cx) / k;
+    v.y0 = cy + (v.y0 - cy) / k;
+    v.y1 = cy + (v.y1 - cy) / k;
+    v.safe_x0 = cx + (v.safe_x0 - cx) / k;
+    v.safe_x1 = cx + (v.safe_x1 - cx) / k;
+    v.safe_y0 = cy + (v.safe_y0 - cy) / k;
+    v.safe_y1 = cy + (v.safe_y1 - cy) / k;
+    v.w /= k;
+    v.h /= k;
+    v.kx /= k;
+    v.ky /= k;
+    return v;
 }
 
 void rr_view_update(int win_w, int win_h, float lens)
@@ -219,10 +242,10 @@ void gfx_view_place(const RrView *v, int anchor, float p[4])
         p[0] = p[2] = v->meter_k;
         p[1] = v->meter_x - GAME_W * v->meter_k;
         p[3] = v->safe_y1 - v->y0 - GAME_H * v->meter_k;
-    } else if (v->tall && anchor != GFX_ANCHOR_CENTRE) {
+    } else if (v->tall && anchor != GFX_ANCHOR_CENTRE && anchor != GFX_ANCHOR_MENU) {
         place_tall(v, anchor, p);
     } else {
-        float k = anchor & (GFX_ANCHOR_RACE | GFX_ANCHOR_MIRROR) ? v->race_k : 1.0f;
+        float k = anchor & (GFX_ANCHOR_RACE | GFX_ANCHOR_MIRROR) ? v->race_k : anchor & GFX_ANCHOR_MENU ? v->menu_k : 1.0f;
 
         p[0] = p[2] = k;
         p[1] = anchor & GFX_ANCHOR_LEFT ? v->safe_x0 - v->x0

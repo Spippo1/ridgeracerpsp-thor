@@ -178,6 +178,9 @@ static void step_load_race(NetBattleModeJob *self)
         }
         choose_race();
         BuildRaceSetup();
+        LoadingSetRace(table_byte(&g_courseDataBase, "SelectNum", selected_course()),
+                       table_byte(&g_carDataBase, "SelectNum", g_setup.cars.my[0]),
+                       table_byte(&g_carDataBase, "Class", g_setup.cars.my[0]));
         CSequence_StartSequence(&g_sequence, true);
     } else if (!CSequence_IsSequenceBusy(&g_sequence)) {
         if (in_game())

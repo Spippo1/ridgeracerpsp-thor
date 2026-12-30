@@ -137,11 +137,18 @@ own resolution, and there are no bars, no locked shape and no upper limit.
 - **HUD:** each piece keeps its shape, anchored to the edge or corner it sat by (`gfx_anchor`).
 - **HUD size:** the race's display, its mirror and the names over the cars follow the size of the window in points, not
   pixels (`RrView.race_k`, `platform/gfx/view.c`). Up to 960 x 544 they fill what they did on the PSP. In a larger window
-  they grow no further until 480 of their pixels, not 272, fill its height, and keep that share from there on. Menus,
-  the replay's band and the touch controls are not part of it.
+  they grow no further until 480 of their pixels, not 272, fill its height, and keep that share from there on. The
+  replay's band and the touch controls are not part of it.
 - **Full-screen effects** (fades, flashes, clears, flares, reflections) reach the window's edges.
 - **Menus:** laid out as the original in the middle, their background covering the window; what slides
   in and out does so from the window's edges.
+- **Menu size:** by the same rule as the race's display, down to 0.63 of the PSP's share of the height (`RrView.menu_k`);
+  upright windows keep theirs. Where it is below 1, `src/swg/SwgWide.c` gives each part of a page a place and scale: title in
+  the upper corners, list at the left edge, help along the lower one, and right of the list a stage with the heading in its
+  upper corner, the car, map or picture in the middle, the figures on a line across its foot and the arrows at its sides. It
+  goes by the clips' names, as `SwgTall.c` does: a new page's must be in `stage_spot`. The loading screen stays in the
+  middle, with the race's names on a line across the foot (`LoadingDrawRace`). The port's own screens (pause menu, dialogs,
+  network play) are laid out in the room of `rr_view_menu()` and drawn with `GFX_ANCHOR_MENU`.
 - **Movies** are shown whole, as large as fits, uncropped.
 - Mirrors, reflections and pictures in a frame of their own keep their own shape.
 - The view changes what is seen, never what happens: game logic, physics, the computer's cars and replays do

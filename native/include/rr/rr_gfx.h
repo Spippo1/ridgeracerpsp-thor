@@ -215,11 +215,11 @@ void gfx_clear(GfxList *l, int flags, GfxColor color, int stencil, int depth);
    edges, or alone for the middle: a race's display, which then lies below the mirror and above the pedals. MIRROR goes
    with TOP: the race's mirror. METER, alone, is the lower right corner for the car's meter, which keeps clear of the
    lap times above it and of the touch controls' wheel (RrView.meter_x). All three are smaller on a large screen, by
-   RrView.race_k. It holds until changed; a frame starts at GFX_ANCHOR_CENTRE. In a target of the game's own it means
-   nothing. */
+   RrView.race_k; MENU, alone, is the middle for the menus, smaller by RrView.menu_k (rr_view_menu). It holds until
+   changed; a frame starts at GFX_ANCHOR_CENTRE. In a target of the game's own it means nothing. */
 enum { GFX_ANCHOR_CENTRE = 0, GFX_ANCHOR_LEFT = 1, GFX_ANCHOR_RIGHT = 2, GFX_ANCHOR_TOP = 4,
        GFX_ANCHOR_BOTTOM = 8, GFX_ANCHOR_FILL = 16, GFX_ANCHOR_COVER = 32, GFX_ANCHOR_RACE = 64,
-       GFX_ANCHOR_MIRROR = 128, GFX_ANCHOR_METER = 256 };
+       GFX_ANCHOR_MIRROR = 128, GFX_ANCHOR_METER = 256, GFX_ANCHOR_MENU = 512 };
 void gfx_anchor(GfxList *l, int anchor);
 /* Before the anchor: all 2D, scissors and viewports of an own frame are scaled and moved, x * sx + ox, y * sy + oy.
    Not under FILL and COVER. It holds until changed: 1, 0, 1, 0 is none, as at a frame's start. */
