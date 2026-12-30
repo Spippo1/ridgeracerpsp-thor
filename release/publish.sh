@@ -50,9 +50,15 @@ trap 'rm -f "$NOTES"' EXIT
 cat > "$NOTES" <<EOF
 The native game of **Ridge Racer** (PSP, 2005): the decompilation's C, compiled for your device, with nothing emulated.
 
-**New: this is the finished game.** It takes the place of Ridge Racer Builder: there is nothing to build any more. The first time you start it, it asks for an image of your own disc, checks it by MD5 and makes its data from it. The disc is asked for once: after that you can archive or remove the image, and new versions do not ask for it again. The game's data is copyrighted, so it is not included. The first start takes a few minutes and about 2.7 GB.
+### New in $VERSION
+- **Menus laid out for large screens.** On a monitor or a TV they no longer fill the picture with a few large words: titles in the corners, the list at the left edge, the car or course in the middle with its figures below. The pause menu, dialogs and network screens follow. Phones held upright and small windows are as they were.
+- **The loading screen** names the course, the class and the car.
+- **Fixed:** the game could stop on a grey screen right after it was started, most of all in full screen.
+- **Fixed:** "Get ready to race" was cut off, because the race loads so quickly. It is now heard to its end.
+- **Fixed:** Escape opens the pause menu and it stays open.
 
-**New: your saves are in the game's own folder,** no longer in a folder of the system. The first start copies the saves you have; the old ones stay where they were.
+### The first start
+It asks for an image of your own disc, checks it by MD5 and makes the game's data from it. That takes a few minutes and about 2.7 GB, and is done once: after that you can archive or remove the image, and new versions do not ask for it again. The game's data is copyrighted, so it is not included.
 
 **Updating on Windows and Linux:** unpack a new version over the folder you have, or start the new one once before you delete the old folder, so that it can copy your saves and data.
 
@@ -89,7 +95,7 @@ Another dump of the same disc is taken too when all that the game uses of it is 
 - The original movies, bit for bit; music, voices and sounds converted without loss.
 - Network battle: races for two to four players on one local network, Mac, Windows, Linux, iPhone, iPad and Android together. Everybody needs this same version.
 - iPhones, iPads and Android phones near each other can race without a network: Apple's devices by direct Wi-Fi with each other, Android phones by Wi-Fi Direct, and any mix of them by Bluetooth, without pairing. When the Wi-Fi drops in a race, they go on over Bluetooth.
-- The race's display fits the screen. Small windows and phones show it as large as the PSP did; on a larger screen it takes up less of the picture. New: the speedometer keeps clear of the lap times, and moves aside for the thumb that steers.
+- The race's display fits the screen. Small windows and phones show it as large as the PSP did; on a larger screen it takes up less of the picture. The speedometer keeps clear of the lap times, and moves aside for the thumb that steers.
 - The other cars are drawn in full detail at any distance, in the mirror and in replays too.
 - Hits, landings, drifts, nitro, rough ground and the start's wheel spin are felt in the controller, or in the phone when it is played by touch. The pause menu turns it off.
 - Keyboard and game controllers; touch controls on phones and tablets, held either way.
