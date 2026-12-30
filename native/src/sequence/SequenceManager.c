@@ -8,12 +8,14 @@
 #include "race/CourseData.h"
 #include "race/RaceEffects.h"
 #include "rr/rr_gfx.h"
+#include "rr/rr_os.h"
 #include "sequence/RacePace.h"
 #include "sequence/ScreenManager.h"
 #include "sound/DjSound.h"
 #include "sound/EnvBank.h"
 #include "sound/Environ.h"
 #include "sound/RaceSound.h"
+#include "sound/RaceVoice.h"
 #include "sound/RadioInterface.h"
 #include "system/Graphics.h"
 #include "system/GraphicsDraw.h"
@@ -688,6 +690,16 @@ void CSequence_EnterRace(CSequence *self)
     Then(self, CSequence_AdvanceRaceOpening);
 }
 
+/* The menu's last words ("get ready to race") are in the memory that the race's banks go to. The disc took longer than
+   they do; here loading waits for them, though not for ever. */
+static uint32_t s_bankWaitFrom;
+
+static bool WaitsForVoice(const CSequence *self)
+{
+    enum { LONGEST = 5 * 60 };
+    return self->noWait && CRaceVoice_IsSpeaking(CRaceVoice_Get()) && os_frame_count() - s_bankWaitFrom < LONGEST;
+}
+
 /* @from 0x004df8
    The textures are in: takes them out of their scenes, frees these and loads the sounds. */
 void CSequence_AdvanceRaceOpening(CSequence *self)
@@ -702,6 +714,7 @@ void CSequence_AdvanceRaceOpening(CSequence *self)
     CSequence_StartOpeningStage3(self);
     StartRaceObjects();
     CSequence_StartSlot(self, PlaceSlot(self, 8, 2, 16, 8));
+    s_bankWaitFrom = os_frame_count();
     Then(self, CSequence_FinishRaceOpening);
 }
 
@@ -709,6 +722,8 @@ void CSequence_AdvanceRaceOpening(CSequence *self)
    Gives the banks to the sound system. */
 void CSequence_FinishRaceOpening(CSequence *self)
 {
+    if (WaitsForVoice(self))
+        return;
     CRaceSound_LoadBanks(&g_raceSound);
     CRadioInterface_TransferBanks(&g_radioInterface);
     CEnvBank_Load(g_environ.bank);
