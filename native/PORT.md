@@ -331,3 +331,5 @@ display (60, 120, 144, 240 Hz, variable refresh), presented with vsync, at the w
   a second; a text or picture that moves is placed exactly, not on the original's whole pixels.
 - Loading is immediate from the mapped data file: an asynchronous read finishes at the next poll. The
   audio mixer runs on the host's audio callback. Nothing polls hardware.
+- A race's loading waits for the menu's last words ("get ready to race"), at most five seconds: its sound banks go to the
+  memory they are played from (`WaitsForVoice` in `SequenceManager.c`).

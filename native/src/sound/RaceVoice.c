@@ -57,6 +57,13 @@ void CRaceVoice_StopVoices(CRaceVoice *self)
     self->last = 81;
 }
 
+/* The last event's voice is still heard. */
+bool CRaceVoice_IsSpeaking(const CRaceVoice *self)
+{
+    return self->last != 81 && (!CSePlayer_IsChannelFree(g_raceVoiceSePlayer, self->voice[0]) ||
+                                !CSePlayer_IsChannelFree(g_raceVoiceSePlayer, self->voice[1]));
+}
+
 /* @from 0x092e94
    Stops every sound of the effect player. */
 void CRaceVoice_StopAllSounds(CRaceVoice *self)

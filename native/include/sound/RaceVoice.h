@@ -20,6 +20,7 @@ CRaceVoice *CRaceVoice_Get(void);
 void CRaceVoice_Reset(CRaceVoice *self);
 void CRaceVoice_PlayEvent(CRaceVoice *self, int ev);
 void CRaceVoice_StopVoices(CRaceVoice *self);
+bool CRaceVoice_IsSpeaking(const CRaceVoice *self);
 void CRaceVoice_StopAllSounds(CRaceVoice *self);
 void CRaceVoice_ForgetLastEvent(CRaceVoice *self);
 int CRaceVoice_PickSound(CRaceVoice *self, int ev);
