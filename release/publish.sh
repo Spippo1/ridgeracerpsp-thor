@@ -71,7 +71,7 @@ It asks for an image of your own disc, checks it by MD5 and makes the game's dat
 
 ### If you have a game made by the Builder
 - **Mac, Windows, Linux:** your saves are copied into the game's folder. The \`rrdata.bin\` beside a Builder-made game on Windows and Linux is not used any more and can be deleted.
-- **Android:** a game from the Builder was signed with a key of your own, so this one cannot be installed over it. Uninstall the old one first. **That deletes its saves.** From this version on, updates install over it and keep them.
+- **Android:** a game from the Builder was signed with a key of your own, so this one cannot be installed over it. Uninstall the old one first. **That deletes its saves.** From 1.06 on, updates install over the game and keep them.
 - **iPhone and iPad:** signed with the same Apple ID and bundle identifier it installs over the old one and keeps the saves.
 
 ### What it needs
