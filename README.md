@@ -1,3 +1,23 @@
+> ## This is a personal fork for the AYN Thor
+>
+> A modified version of [jeff-strutb/ridgeracerpsp](https://github.com/jeff-strutb/ridgeracerpsp), built around the AYN Thor's
+> two screens. All the hard work is his; for the game itself, go there. This fork is not official or supported, and as with
+> the original you need your own disc image. No game data is in this repository.
+>
+> **What is different**
+> - The race display (map, position, lap times, nitrous, speed) is on the bottom screen, with a switch in the pause menu
+> - Kilometres instead of miles everywhere
+> - Scenery that popped up in plain view is drawn from farther away
+> - The stick lights follow the race: nitrous on the left, the dial's colour on the right
+> - A far chase camera, third on the camera button
+> - Fixes: car effects on the wrong car after overtaking, and car shadows that flickered between two ticks
+>
+> The dual-screen and far-camera ideas came from [balatro-dualscreen](https://github.com/rosbean/balatro-dualscreen) and
+> [Kamata](https://github.com/danisandoval/Kamata); no code was taken from either.
+>
+> **Made with AI:** the changes in this fork were written by Claude (Anthropic), directed and tested on a Thor by the owner of
+> this fork. Treat them as such.
+
 # Ridge Racer (PSP) decompilation
 
 A decompilation of *Ridge Racer* for the PSP (USA, `BOOT.BIN`) to C and C++ that compiles
