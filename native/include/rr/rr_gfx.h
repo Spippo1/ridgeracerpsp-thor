@@ -213,8 +213,8 @@ void gfx_clear(GfxList *l, int flags, GfxColor color, int stencil, int depth);
    follow the anchor too; a scissor edge at the edge of the 480 x 272 or past it reaches the window's.
    In an upright window (RrView.tall) what is anchored to an edge is larger too, by RrView.edge_k. RACE goes with the
    edges, or alone for the middle: a race's display, which then lies below the mirror and above the pedals. MIRROR goes
-   with TOP: the race's mirror. METER, alone, is the lower right corner for the car's meter, which keeps clear of the
-   lap times above it and of the touch controls' wheel (RrView.meter_x). All three are smaller on a large screen, by
+   with TOP: the race's mirror. METER, alone, is the lower right corner for the car's meter, which ends below the
+   lap times (RrView.meter_k). All three are smaller on a large screen, by
    RrView.race_k; MENU, alone, is the middle for the menus, smaller by RrView.menu_k (rr_view_menu). It holds until
    changed; a frame starts at GFX_ANCHOR_CENTRE. In a target of the game's own it means nothing. */
 enum { GFX_ANCHOR_CENTRE = 0, GFX_ANCHOR_LEFT = 1, GFX_ANCHOR_RIGHT = 2, GFX_ANCHOR_TOP = 4,

@@ -137,7 +137,9 @@ own resolution, and there are no bars, no locked shape and no upper limit.
 - **HUD:** each piece keeps its shape, anchored to the edge or corner it sat by (`gfx_anchor`).
 - **HUD size:** the race's display, its mirror and the names over the cars follow the size of the window in points, not
   pixels (`RrView.race_k`, `platform/gfx/view.c`). Up to 960 x 544 they fill what they did on the PSP. In a larger window
-  they grow no further until 480 of their pixels, not 272, fill its height, and keep that share from there on. The
+  they grow no further until 480 of their pixels, not 272, fill its height, and keep that share from there on. On
+  phones and tablets they are at most 0.78 of the PSP's size (`TOUCH_RACE`), which leaves room between the upper and the
+  lower half, and the lower corners go down past the phone's bar, which is only in the middle (`corner_y1`). The
   replay's band and the touch controls are not part of it.
 - **Full-screen effects** (fades, flashes, clears, flares, reflections) reach the window's edges.
 - **Menus:** laid out as the original in the middle, their background covering the window; what slides
@@ -223,14 +225,15 @@ times the size when the disc is converted (`convert/conv_type.c`, `conv_font.c`)
 - `rr_view_safe` says what a phone's camera and corners hide. The picture still fills the screen; what
   `gfx_anchor` puts by an edge keeps clear, and a tap on it must be looked for from the same edges (`TouchTapped`).
 - The signs for pause and view stand below the rear mirror where there is one (`os_touch_below`).
-- The car's meter has an anchor of its own (`GFX_ANCHOR_METER`, `place_meter` in `platform/gfx/view.c`). It ends below the
-  lap times, and moves to the left of the wheel, or shrinks beside it, when the wheel would lie on it. It stays there until it is
-  in the way again. In an upright window the time limit goes above it where both have no room side by side.
+- The car's meter has an anchor of its own (`GFX_ANCHOR_METER`, `place_meter` in `platform/gfx/view.c`). It
+  always stands in the lower right corner, below the lap times, and the wheel is drawn over it where they meet. In an
+  upright window the time limit goes above it where both have no room side by side.
 - A controller or keyboard takes over when it is used, and the touch controls go until the next touch.
 
 ## Phones
 
-- Portrait and landscape are one game; `rr_view()->tall` says that the window is upright. The menus' pages are then
+- Phones and tablets show the game in landscape only, either way round (`Info.plist.in`, `AndroidManifest.xml`).
+- A computer's window can be upright, which `rr_view()->tall` says. The menus' pages are then
   arranged by `src/swg/SwgTall.c`: title, panel, list and line of help one below the other, each with its own scale
   (`gfx_place`). It goes by the names of the movies' clips; a page's rows, band, panel and questions must be in its
   tables. A tap is taken back the same way (`SwgMoviePoint`). What is anchored to an edge, the race's display above

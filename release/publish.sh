@@ -51,7 +51,9 @@ cat > "$NOTES" <<EOF
 The native game of **Ridge Racer** (PSP, 2005): the decompilation's C, compiled for your device, with nothing emulated.
 
 ### New in $VERSION
-- **Menus laid out for large screens.** On a monitor or a TV they no longer fill the picture with a few large words: titles in the corners, the list at the left edge, the car or course in the middle with its figures below. The pause menu, dialogs and network screens follow. Phones held upright and small windows are as they were.
+- **Menus laid out for large screens.** On a monitor or a TV they no longer fill the picture with a few large words: titles in the corners, the list at the left edge, the car or course in the middle with its figures below. The pause menu, dialogs and network screens follow. Small windows are as they were.
+- **The race's display on phones** has room between its upper and lower halves, and its lower pieces stand at the bottom edge. The speedometer stays in the lower right corner, wherever you steer.
+- **Phones and tablets** show the game in landscape only.
 - **The loading screen** names the course, the class and the car.
 - **Fixed:** the game could stop on a grey screen right after it was started, most of all in full screen.
 - **Fixed:** "Get ready to race" was cut off, because the race loads so quickly. It is now heard to its end.
@@ -95,10 +97,10 @@ Another dump of the same disc is taken too when all that the game uses of it is 
 - The original movies, bit for bit; music, voices and sounds converted without loss.
 - Network battle: races for two to four players on one local network, Mac, Windows, Linux, iPhone, iPad and Android together. Everybody needs this same version.
 - iPhones, iPads and Android phones near each other can race without a network: Apple's devices by direct Wi-Fi with each other, Android phones by Wi-Fi Direct, and any mix of them by Bluetooth, without pairing. When the Wi-Fi drops in a race, they go on over Bluetooth.
-- The race's display fits the screen. Small windows and phones show it as large as the PSP did; on a larger screen it takes up less of the picture. The speedometer keeps clear of the lap times, and moves aside for the thumb that steers.
+- The race's display fits the screen. Small windows show it as large as the PSP did; on phones it is a little smaller, and on a larger screen it takes up less of the picture. The speedometer keeps clear of the lap times.
 - The other cars are drawn in full detail at any distance, in the mirror and in replays too.
 - Hits, landings, drifts, nitro, rough ground and the start's wheel spin are felt in the controller, or in the phone when it is played by touch. The pause menu turns it off.
-- Keyboard and game controllers; touch controls on phones and tablets, held either way.
+- Keyboard and game controllers; touch controls on phones and tablets, held sideways.
 - A pause menu over anything (Escape, both sticks pressed in, or three fingers): change every control, full screen, a frame counter, restart or quit the race, back to the title.
 
 Source: [native/](https://github.com/jeff-strutb/ridgeracerpsp/tree/$REV/native), [release/](https://github.com/jeff-strutb/ridgeracerpsp/tree/$REV/release). The game contains FFmpeg's ATRAC3plus decoder, under the LGPL 2.1; its notice is in each download and in [release/LICENSES.txt](https://github.com/jeff-strutb/ridgeracerpsp/blob/$REV/release/LICENSES.txt).

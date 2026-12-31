@@ -10,5 +10,5 @@
             android:exported="false"
             android:process=":setup"
             android:theme="@style/Setup"
-            android:screenOrientation="fullUser"
+            android:screenOrientation="userLandscape"
             android:configChanges="mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|fontWeightAdjustment|colorMode|grammaticalGender"/>

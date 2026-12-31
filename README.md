@@ -78,11 +78,9 @@ The window's shape sets how much of the game is seen. This is 21:9:
 2560 x 1080 and scaled down. The races were started at their course, and the car steered, by a test entry to the same
 code.*
 
-On a phone it is played with the thumbs, held either way:
+On a phone it is played with the thumbs, held sideways:
 
 ![A race on a phone held sideways: a steering wheel under the right thumb, boost and brake at the left](docs/native/shots/phone.png)
-
-![The same phone held upright: the main menu, the choice of a car, a race and the pause menu](docs/native/shots/phone-portrait.png)
 
 ### What it adds
 
@@ -92,9 +90,10 @@ On a phone it is played with the thumbs, held either way:
 - **The window's own pixels.** Everything is drawn at the window's resolution, not at the console's 480 x 272.
 - **Any window, any shape, any field of view.** A wider or taller window shows more of the course, and the race display
   moves out with the window's edges. `[` and `]` narrow and widen the lens, `\` puts it back.
-- **A race display that fits the screen.** Small windows and phones show it as large as the PSP did. On a larger screen
+- **A race display that fits the screen.** Small windows show it as large as the PSP did. On a phone it is a
+  little smaller, with room between its upper and lower halves. On a larger screen
   the position, times, course map, mirror and speedometer take up less of the picture, down to a little over half.
-  The speedometer keeps clear of the lap times, and moves aside for the thumb that steers.
+  The speedometer keeps clear of the lap times.
 - **Menus laid out for large screens.** Titles in the corners, the list at the left edge, the car or course on a stage of
   its own with its figures below, and most lines of help in full without scrolling. The loading screen names the course
   and the car.
@@ -115,8 +114,7 @@ On a phone it is played with the thumbs, held either way:
   brake under the left. Menus take a tap on
   any entry and swipes, names are typed on the phone's keyboard, "press a button" reads "tap", and menus that can go
   back have a back button in the corner. The controls are drawn like the game's own displays: the boost
-  is a nitrous bottle that shows what is in it. Portrait and landscape both work, each with menus and a race
-  display arranged for it, and the phone can be turned at any time.
+  is a nitrous bottle that shows what is in it. Phones and tablets are held sideways, either way round.
 - **Network races.** NETWORK BATTLE takes the place of the PSP's wireless battle: two to four players on one local
   network, any of the five systems together, each with the whole screen. iPhones, iPads and Android phones near each
   other need no network: they also play by direct Wi-Fi, Apple's with each other and Android with each other, and by
