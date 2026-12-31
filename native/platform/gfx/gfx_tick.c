@@ -258,13 +258,35 @@ static void Slerp(double out[4], const double a[4], const double b[4], double t)
         out[i] /= len;
 }
 
+/* All of the thing is in one plane. */
+static int IsFlat(const double m[4][4])
+{
+    double c[3], det, size = 0.0;
+    int i, j;
+
+    for (i = 0; i < 3; i++) {
+        c[i] = m[1][(i + 1) % 3] * m[2][(i + 2) % 3] - m[1][(i + 2) % 3] * m[2][(i + 1) % 3];
+        for (j = 0; j < 3; j++)
+            size = fmax(size, fabs(m[i][j]));
+    }
+    det = m[0][0] * c[0] + m[0][1] * c[1] + m[0][2] * c[2];
+    return fabs(det) <= 1e-3 * size * size * size;
+}
+
+/* Something flattened, as a car's shadow, has only two sides: which of them Split takes for the upper one can change from
+   one tick to the next though it has hardly moved, and half way between it would stand on its edge. */
+static int TurnedOver(const double a[4][4], const double b[4][4], const double ra[3][3], const double rb[3][3])
+{
+    return ra[2][0] * rb[2][0] + ra[2][1] * rb[2][1] + ra[2][2] * rb[2][2] < 0.0 && IsFlat(a) && IsFlat(b);
+}
+
 /* The place between two places: turned and scaled, not flattened as the elements' average would be. */
 static void MixPlace(double out[4][4], const double a[4][4], const double b[4][4], double t)
 {
     double ra[3][3], rb[3][3], ka[3][3], kb[3][3], qa[4], qb[4], q[4], r[3][3];
     int i, j;
 
-    if (Split(a, ra, ka) && Split(b, rb, kb)) {
+    if (Split(a, ra, ka) && Split(b, rb, kb) && !TurnedOver(a, b, ra, rb)) {
         ToQuaternion(qa, ra);
         ToQuaternion(qb, rb);
         Slerp(q, qa, qb, t);
