@@ -150,7 +150,7 @@ const uint8_t *rrc_boot(RrConv *c, uint32_t address);
 int rrc_no_media(const RrConv *c);
 
 /* How far the conversion is: part i of n of a stage. It is also where a conversion asked to stop does so. */
-enum { RRC_ARCHIVE, RRC_MUSIC, RRC_MOVIES, RRC_WRITING };
+enum { RRC_ARCHIVE, RRC_MUSIC, RRC_MOVIES, RRC_WRITING, RRC_KEEPING };
 void rrc_progress(RrConv *c, int stage, int i, int n, const char *name);
 
 /* Messages. rrc_fail does not return. */
@@ -200,8 +200,14 @@ typedef struct RrcJob {
     const volatile int *cancel;     /* becomes nonzero to stop; may be NULL */
     char error[512];
     char summary[256];
+    uint64_t size;                  /* of what was made, */
+    uint8_t md5[16];                /* and its MD5: of rrdata.bin, of all after its header and then the header */
 } RrcJob;
 int rrc_convert(RrcJob *job);
+/* The files the converter reads from the disc, put into one file, out, which rrc_convert takes as it does the disc: for
+   converting again in a later version of the game. out NULL: only its size and MD5, to know a disc by. The same for
+   every dump of the disc. */
+int rrc_keep_disc(RrcJob *job);
 /* Whether a file is the disc the converter reads: 1, or 0 with the reason in error. */
 int rrc_check_disc(const char *disc, char *error, size_t n);
 

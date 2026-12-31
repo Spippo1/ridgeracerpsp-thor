@@ -61,7 +61,7 @@ enum {
     PK_INPUT,                   /* a guest's controls */
     PK_INPUTS,                  /* everybody's, as they count */
     PK_STATE,                   /* a piece of the host's cars */
-    /* later than the rest: Builder 0.91's game does not know them and passes over them */
+    /* later than the rest: the game of version 0.91 does not know them and passes over them */
     PK_SPARE,                   /* by Bluetooth, while another way is used: this one is there too */
     PK_WANT,                    /* a guest's, by Bluetooth: is there a direct network to come into? */
     PK_INVITE                   /* the host's answer: what it takes to come in */

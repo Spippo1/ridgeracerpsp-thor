@@ -1,6 +1,6 @@
 /* pack_format.h: how rrdata.bin is laid out. Written by convert/rrconvert.c, read by os/pack.c.
  *
- * Header, the bodies (converted files), the tables, then the blobs. Only the header and the bodies
+ * Header, the bodies (converted files), the blobs, then the tables. Only the header and the bodies
  * are mapped; the tables are read into memory and the blobs are read piece by piece, so the file may
  * be much larger than the memory. Every offset and size is 64-bit.
  *
@@ -13,7 +13,7 @@
 #include "rr/rr_types.h"
 
 #define PACK_MAGIC      "RRDATA\r\n"
-#define PACK_VERSION    2u
+#define PACK_VERSION    3u
 #define PACK_ALIGN      64u
 
 typedef struct PackHeader {

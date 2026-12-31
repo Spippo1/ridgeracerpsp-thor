@@ -122,7 +122,7 @@ static struct {
 
 static void lay_out(int rows)
 {
-    const RrView *v = rr_view();
+    const RrView menu = rr_view_menu(), *v = &menu;
     float h = v->h;
 
     s_at.tall = v->tall != 0;
@@ -175,12 +175,15 @@ static void lay_out(int rows)
 }
 
 /* ---- drawing ---- */
+/* What is drawn after these screens is laid out for the original's. */
+static void end_2d(void) { gfx_anchor(gfx_frame(), GFX_ANCHOR_CENTRE); }
+
 static GfxList *begin_2d(void)
 {
     GfxList *l = gfx_frame();
 
     gfx_object(l, NULL, 0);
-    gfx_anchor(l, GFX_ANCHOR_CENTRE);
+    gfx_anchor(l, GFX_ANCHOR_MENU);
     gfx_place(l, 1.0f, 0.0f, 1.0f, 0.0f);
     gfx_blend(l, GFX_OP_ADD, GFX_F_SRC_ALPHA, GFX_F_ONE_MINUS_SRC_ALPHA, 0, 0);
     gfx_enable(l, GFX_BLEND);
@@ -659,7 +662,7 @@ static void aim_camera(CView *v, Box b)
     v->halfW = FRAME_W * 0.5f;
     v->halfH = FRAME_H * 0.5f;
     v->pos = (Vec4){ 0.0f, 1160.0f, 4680.0f, 0.0f };
-    gfx_anchor(l, GFX_ANCHOR_CENTRE);
+    gfx_anchor(l, GFX_ANCHOR_MENU);
     gfx_place(l, k, (b.x0 + b.x1) * 0.5f - 240.0f * k, k, (b.y0 + b.y1) * 0.5f - (float)CAR_MIDDLE * k);
     CView_SetEuler(v, 0.23f, -0.0f, -0.0f);
     CView_Apply(v);
@@ -1245,7 +1248,7 @@ static void act_on(const Row *r)
 }
 
 /* ---- what the player does ---- */
-static bool tapped(Box b) { return TouchTapped(b.x0, b.y0, b.x1, b.y1, GFX_ANCHOR_CENTRE) != 0; }
+static bool tapped(Box b) { return TouchTapped(b.x0, b.y0, b.x1, b.y1, GFX_ANCHOR_MENU) != 0; }
 
 /* A tap that means nothing here must not go on to be a press of the cross. */
 static void drop_tap(void)
@@ -1502,6 +1505,7 @@ int NetScreens_Step(void)
     if (s_ui.page == PAGE_CAR)
         step_stand(s_ui.pick.car);
     draw_page();
+    end_2d();
     s_ui.age++;
     return s_ui.answer;
 }
@@ -1526,6 +1530,7 @@ int NetScreens_StepPause(void)
     begin_2d();
     fill(s_at.window, 0x90000000);
     draw_question(NULL, answer, 2, s_ui.pauseCursor);
+    end_2d();
     if (taken || (g_padReader.pressed & PAD_CIRCLE)) {
         sound_choose();
         return taken && s_ui.pauseCursor == 1 ? 2 : 1;
@@ -1544,4 +1549,5 @@ void NetScreens_DrawWaiting(void)
     b.y1 = b.y0 + s_at.rowHeight;
     fill((Box){ s_at.window.x0, b.y0, s_at.window.x1, b.y1 }, 0x90000000);
     text_in(b, s_at.text, 0, WHITE, NetTexts_Get(NT_WAITING));
+    end_2d();
 }

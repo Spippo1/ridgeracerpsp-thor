@@ -1,5 +1,5 @@
 /* conv_at3.c: ATRAC3plus through the ffmpeg program: "ffmpeg" on the path, or what $FFMPEG names. Build time only.
- * The builder has FFmpeg's decoder in it and this file is not part of it (builder/src/core/at3.c). */
+ * A release has FFmpeg's decoder in it, and this file is not part of it (setup/at3.c). */
 #if !defined(_WIN32)
 #define _GNU_SOURCE
 #endif

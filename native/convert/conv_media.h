@@ -31,7 +31,7 @@ void media_share_out(void (*piece)(void *ctx, int i), void *ctx, int n);
 /* Decodes a whole ATRAC3plus file (ext: "at3" for a RIFF file, "oma" for an OpenMG one) to 16 bits:
    everything the decoder gives, from its very first sample, 2048 per unit. malloc'd, interleaved.
    units is how many units the file holds; another number of samples stops the conversion.
-   conv_at3.c, or the builder's own. */
+   conv_at3.c, or a release's, setup/at3.c. */
 int16_t *media_decode_at3(RrConv *c, const char *what, const char *ext, const void *file, size_t size,
                           uint32_t channels, uint32_t units);
 

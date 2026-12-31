@@ -1,12 +1,21 @@
 /* game.rc: what the Windows program says about itself: its icon, name and version, and a manifest. */
 #include <windows.h>
 
+/* (CMakeLists.txt gives the version's two numbers; 1.06 is 1 and 6) */
+#define TEXT_OF(a) #a
+#define NUMBER(a) TEXT_OF(a)
+#if RR_MINOR < 10 && RR_MINOR > 0
+#define VERSION_TEXT NUMBER(RR_MAJOR) ".0" NUMBER(RR_MINOR)
+#else
+#define VERSION_TEXT NUMBER(RR_MAJOR) "." NUMBER(RR_MINOR)
+#endif
+
 1 ICON "windows.ico"
 1 RT_MANIFEST "game.manifest"
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION     1, 0, 0, 0
-PRODUCTVERSION  1, 0, 0, 0
+FILEVERSION     RR_MAJOR, RR_MINOR, 0, 0
+PRODUCTVERSION  RR_MAJOR, RR_MINOR, 0, 0
 FILEOS          VOS_NT_WINDOWS32
 FILETYPE        VFT_APP
 BEGIN
@@ -16,10 +25,10 @@ BEGIN
     BEGIN
       VALUE "FileDescription", "Ridge Racer"
       VALUE "ProductName", "Ridge Racer"
-      VALUE "FileVersion", "1.0"
-      VALUE "ProductVersion", "1.0"
+      VALUE "FileVersion", VERSION_TEXT
+      VALUE "ProductVersion", VERSION_TEXT
       VALUE "InternalName", "ridgeracer.exe"
-      VALUE "OriginalFilename", "ridgeracer.exe"
+      VALUE "OriginalFilename", "Ridge Racer.exe"
     END
   END
   BLOCK "VarFileInfo"

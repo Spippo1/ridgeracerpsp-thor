@@ -8,6 +8,8 @@
 #include "os/os_int.h"
 #include "rr/rr_view.h"
 
+#define TOUCH_RACE 0.78f        /* a race's display on a phone: of the size that fills it from top to bottom */
+
 static float s_fov = 1.0f, s_kept_fov = 1.0f;   /* in use; as the file has it */
 static int   s_full, s_kept_full;
 static int   s_fps, s_kept_fps;
@@ -84,6 +86,7 @@ void os_view_update(void)
         rr_view_safe(edge[0], edge[1], edge[2], edge[3]);
         os_touch_foot(&x, &k, &y);
         rr_view_foot(x, k, y);
+        rr_view_race(TOUCH_RACE, TOUCH_CORNER * os_touch_scale());
     }
 }
 

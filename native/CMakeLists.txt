@@ -4,6 +4,9 @@
 #   gen/rr_data.c  the game's tables, lifted from the user's BOOT.BIN
 #   rrdata         rrdata.bin, the user's disc converted once
 #   ridgeracer     the game
+#
+# A release (RR_IDENTITY; release/build.sh) has none of the disc's data in it: the converter and the first launch's screens
+# (setup/) are in the game itself, which makes rrdata.bin from the player's own disc.
 cmake_minimum_required(VERSION 3.20)
 project(RidgeRacer C)
 
@@ -37,7 +40,10 @@ set(RR_DATAFILE "" CACHE FILEPATH "an rrdata.bin made before, used in place of c
 set(RR_HOST_CC cc CACHE STRING "C compiler of the building machine, for rrconvert in a cross build")
 option(RR_NO_MEDIA "leave music and movies out of rrdata.bin" OFF)
 option(RR_ALLOW_MISSING "build while parts of the game are still missing (liftdata.py --allow-missing)" OFF)
-set(RR_TABLES_DIR "" CACHE PATH "what tools/liftdata.py --tables made: the game's tables come from rrdata.bin (the builder)")
+set(RR_TABLES_DIR "" CACHE PATH "what tools/liftdata.py --tables made: the game's tables come from rrdata.bin (a release)")
+set(RR_IDENTITY "" CACHE FILEPATH "a release: what rrconvert --identity wrote, the MD5 of every player's data; needs RR_TABLES_DIR")
+set(RR_DECODER_DIR "" CACHE PATH "a release: FFmpeg's decoder for the music (tools/toolchains/atrac3p.sh)")
+set(RR_VERSION "1.0" CACHE STRING "what the Windows program says its version is")
 set(RR_SDL3_DIR "" CACHE PATH "SDL 3 with include/ and lib/libSDL3.a; empty: the system's")
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -59,7 +65,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # ---- the converter -------------------------------------------------------------------------------
 file(GLOB convert_src CONFIGURE_DEPENDS convert/*.c)
-file(GLOB_RECURSE headers CONFIGURE_DEPENDS include/*.h platform/*.h convert/*.h)
+file(GLOB_RECURSE headers CONFIGURE_DEPENDS include/*.h platform/*.h convert/*.h setup/*.h)
 set(convert_all ${convert_src} "${CMAKE_CURRENT_SOURCE_DIR}/platform/audio/flac.c")
 set(convert_inc include platform convert)
 if(CMAKE_CROSSCOMPILING)
@@ -147,9 +153,40 @@ elseif(RR_HOST STREQUAL "linux")
 else()
     message(FATAL_ERROR "RR_HOST is ${RR_HOST}: ${def_host} or null")
 endif()
+if(RR_HOST MATCHES "^(macos|windows|linux)$")
+    list(APPEND host_src platform/host/desktop/savedir.c setup/files.c)     # the saves beside the game
+endif()
+if(RR_IDENTITY)
+    set(release_src ${convert_src})
+    list(FILTER release_src EXCLUDE REGEX "/conv_at3\\.c$")                  # (that one runs an ffmpeg of the building machine)
+    list(APPEND host_src ${release_src} setup/setup.c setup/files.c setup/at3.c "${RR_TABLES_DIR}/rr_recipe.c" "${RR_IDENTITY}")
+    if(APPLE)
+        list(APPEND host_src platform/host/${RR_HOST}/setup_${RR_HOST}.m)
+    else()
+        list(APPEND host_src platform/host/${RR_HOST}/setup_${RR_HOST}.c)
+    endif()
+    list(REMOVE_DUPLICATES host_src)
+    if(RR_HOST STREQUAL "linux")            # GTK's headers alone: the library is loaded when it is needed
+        if(CMAKE_CROSSCOMPILING)            # (they are the same for every processor)
+            set(gtk_sr "$ENV{RR_TOOLCHAINS}/linux/sysroot")
+            set(ENV{PKG_CONFIG_SYSROOT_DIR} "${gtk_sr}")
+            set(ENV{PKG_CONFIG_LIBDIR} "${gtk_sr}/usr/lib/x86_64-linux-gnu/pkgconfig:${gtk_sr}/usr/share/pkgconfig")
+        endif()
+        execute_process(COMMAND pkg-config --cflags gtk+-3.0 OUTPUT_VARIABLE gtk OUTPUT_STRIP_TRAILING_WHITESPACE
+                        COMMAND_ERROR_IS_FATAL ANY)
+        separate_arguments(gtk UNIX_COMMAND "${gtk}")
+        list(REMOVE_ITEM gtk "-I${gtk_sr}/usr/include")
+        set_source_files_properties(platform/host/linux/setup_linux.c PROPERTIES
+            COMPILE_OPTIONS "${gtk};-DG_DISABLE_CAST_CHECKS;-Wno-deprecated-declarations")
+    endif()
+endif()
 if(WIN32)
+    string(REGEX MATCH "^([0-9]+)[.]0*([0-9]+)$" rr_v "${RR_VERSION}")
+    set(rr_major ${CMAKE_MATCH_1})
+    set(rr_minor ${CMAKE_MATCH_2})
     list(APPEND host_src platform/host/windows/game.rc)
     set_source_files_properties(platform/host/windows/game.rc PROPERTIES
+        COMPILE_DEFINITIONS "RR_MAJOR=${rr_major};RR_MINOR=${rr_minor}"
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}/platform/host/windows;${CMAKE_CURRENT_SOURCE_DIR}/icon"
         OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/platform/host/windows/game.manifest;${CMAKE_CURRENT_SOURCE_DIR}/icon/windows.ico")
 endif()
@@ -160,7 +197,17 @@ else()
     add_executable(ridgeracer)
 endif()
 target_sources(ridgeracer PRIVATE ${game_src} ${platform_src} ${host_src} ${rr_data})
-target_include_directories(ridgeracer PRIVATE include platform)
+target_include_directories(ridgeracer PRIVATE include platform setup)
+if(RR_IDENTITY)
+    target_include_directories(ridgeracer PRIVATE convert "${RR_DECODER_DIR}/include")
+    target_compile_definitions(ridgeracer PRIVATE RR_RELEASE=1 RRC_LIBRARY=1)
+    target_link_libraries(ridgeracer PRIVATE "${RR_DECODER_DIR}/lib/libavcodec.a" "${RR_DECODER_DIR}/lib/libavutil.a")
+    if(WIN32)
+        target_link_libraries(ridgeracer PRIVATE comctl32 bcrypt pthread)
+    elseif(IOS)
+        target_link_libraries(ridgeracer PRIVATE "-framework UniformTypeIdentifiers")
+    endif()
+endif()
 if(RR_TABLES_DIR)
     target_compile_definitions(ridgeracer PRIVATE RR_TABLES_DATA=1)
 endif()

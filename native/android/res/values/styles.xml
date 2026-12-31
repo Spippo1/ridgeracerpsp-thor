@@ -7,4 +7,5 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
     <style name="Game" parent="GameBase"/>
+    <style name="Setup" parent="android:Theme.Material.NoActionBar"/>
 </resources>

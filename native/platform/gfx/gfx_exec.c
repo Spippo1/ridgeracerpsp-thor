@@ -32,7 +32,7 @@ static struct {
     uint8_t tex_func, tex_alpha, tex_double, clamp_u, clamp_v, min_filter, mag_filter, level_mode;
     uint8_t tex_gen, tex_source, env_u, env_v;
     uint8_t tex_is_target;
-    uint8_t anchor;                                     /* GFX_ANCHOR_* */
+    uint16_t anchor;                                    /* GFX_ANCHOR_* */
     uint8_t placed;                                     /* gfx_place: place counts */
     float place[4];                                     /* sx, ox, sy, oy */
     int32_t part;                                       /* gfx_object */
@@ -1282,7 +1282,7 @@ static void RunCommand(const GfxList *l, const GfxCmd *c, int depth)
         S.view[3] = c->u.view.h;
         break;
     case OP_ANCHOR:
-        S.anchor = (uint8_t)c->u.value;
+        S.anchor = (uint16_t)c->u.value;
         break;
     case OP_PLACE:
         S.place[0] = c->u.place.sx;

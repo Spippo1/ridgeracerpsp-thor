@@ -241,6 +241,9 @@ const MovieController *SwgMovieKeyClip(const SwgPlayer *self, char key);     /* 
 /* A movie is fitted to a window of any shape around the original's screen in its middle. Say 1 when it
    is to be drawn under a gfx_anchor of the caller's instead: then it is left as it is laid out. */
 void SwgMovieSetAnchored(SwgPlayer *self, int anchored);
+/* On a large screen the upper right corner of a page has a place of its own. What a game's function draws there while the
+   movie shows its model comes after this. */
+void SwgMoviePlaceCorner(void);
 void SwgMovieSetPaused(SwgPlayer *self, int paused);
 void SwgMovieSetPointer(SwgPlayer *self, float x, float y);
 void SwgMovieSetCallback(SwgPlayer *self, SwgSoundFn play, SwgSoundFn stop);

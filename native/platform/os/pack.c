@@ -319,9 +319,9 @@ int rr_pack_open(const char *path)
     if (read_at(0, h, sizeof *h) != sizeof *h || memcmp(h->magic, PACK_MAGIC, 8) != 0)
         return fail("rrdata.bin is not the game's data file");
     if (h->complete != 1 || h->size != s_pack.size || h->mapped > h->size)
-        return fail("rrdata.bin is incomplete; build it again");
+        return fail("rrdata.bin is incomplete; it has to be made again");
     if (h->version != PACK_VERSION || h->layout != PACK_LAYOUT)
-        return fail("rrdata.bin was built for another version of the game; build it again");
+        return fail("rrdata.bin was built for another version of the game; it has to be made again");
     packages = read_table(h->package_table, h->packages, sizeof *packages);
     s_pack.entries = read_table(h->file_table, h->files, sizeof *s_pack.entries);
     s_pack.bodies = read_table(h->body_table, h->bodies, sizeof *s_pack.bodies);
@@ -335,7 +335,7 @@ int rr_pack_open(const char *path)
       && s_pack.packages && s_pack.files && s_pack.ready && tables_ok(packages);
     if (!ok) {
         free(packages);
-        return fail("rrdata.bin is damaged; build it again");
+        return fail("rrdata.bin is damaged; it has to be made again");
     }
     for (uint32_t i = 0; i < h->packages; i++) {
         s_pack.packages[i].name = s_pack.strings + packages[i].name;
@@ -355,7 +355,7 @@ int rr_pack_open(const char *path)
     if (!map_start(h->mapped))
         return fail("rrdata.bin cannot be mapped into memory");
     if (!rr_tables_load())
-        return fail("rrdata.bin was built for another version of the game; build it again");
+        return fail("rrdata.bin was built for another version of the game; it has to be made again");
     return 1;
 }
 

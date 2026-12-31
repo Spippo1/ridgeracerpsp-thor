@@ -43,7 +43,7 @@
             android:name=".GameActivity"
             android:exported="true"
             android:launchMode="singleTask"
-            android:screenOrientation="fullUser"
+            android:screenOrientation="userLandscape"
             android:windowSoftInputMode="adjustResize|stateHidden"
             android:configChanges="mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|density|fontScale|fontWeightAdjustment|colorMode|grammaticalGender">
             <intent-filter>

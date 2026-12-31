@@ -98,8 +98,8 @@ static int below(const MovieController *clip, const MovieController *ancestor)
 /* Pages that are not shown wait beside the window. */
 static void look(const SwgPlayer *p)
 {
-    const RrView *v = rr_view();
-    float x0 = v->tall ? 0.0f : v->x0, x1 = v->tall ? 480.0f : v->x1;
+    const RrView v = rr_view_menu();
+    float x0 = v.tall ? 0.0f : v.x0, x1 = v.tall ? 480.0f : v.x1;
     int n = SwgMovieDrawnCount(p);
 
     s_n = s_front = 0;
@@ -108,7 +108,7 @@ static void look(const SwgPlayer *p)
 
         SwgMovieGetDrawn(p, i, d);
         if (d->alpha < SEEN || width(d) <= 0.0f || height(d) <= 0.0f || d->x1 <= x0 || d->x0 >= x1
-            || d->y1 <= v->y0 || d->y0 >= v->y1)
+            || d->y1 <= v.y0 || d->y0 >= v.y1)
             continue;
         s_n++;
         if (d->sprite >= 0 && d->alpha > 0.3f && d->x0 <= 3.0f && d->y0 <= 3.0f && d->x1 >= 477.0f && d->y1 >= 269.0f)

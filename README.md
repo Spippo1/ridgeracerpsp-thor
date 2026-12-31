@@ -45,7 +45,7 @@ racer Namco made for the PSP's American launch in 2005 can still be read,
 studied, built and played long after the discs and hardware it shipped on are
 gone.
 
-The work that is my own (the tools, the test harness, the builder and the
+The work that is my own (the tools, the test harness and the
 native game's platform code) is dedicated to the public domain under
 [CC0 1.0 Universal](LICENSE). Anyone may use it for any purpose, with no
 permission or credit needed.
@@ -78,11 +78,9 @@ The window's shape sets how much of the game is seen. This is 21:9:
 2560 x 1080 and scaled down. The races were started at their course, and the car steered, by a test entry to the same
 code.*
 
-On a phone it is played with the thumbs, held either way:
+On a phone it is played with the thumbs, held sideways:
 
 ![A race on a phone held sideways: a steering wheel under the right thumb, boost and brake at the left](docs/native/shots/phone.png)
-
-![The same phone held upright: the main menu, the choice of a car, a race and the pause menu](docs/native/shots/phone-portrait.png)
 
 ### What it adds
 
@@ -92,8 +90,13 @@ On a phone it is played with the thumbs, held either way:
 - **The window's own pixels.** Everything is drawn at the window's resolution, not at the console's 480 x 272.
 - **Any window, any shape, any field of view.** A wider or taller window shows more of the course, and the race display
   moves out with the window's edges. `[` and `]` narrow and widen the lens, `\` puts it back.
-- **A race display that fits the screen.** Small windows and phones show it as large as the PSP did. On a larger screen
+- **A race display that fits the screen.** Small windows show it as large as the PSP did. On a phone it is a
+  little smaller, with room between its upper and lower halves. On a larger screen
   the position, times, course map, mirror and speedometer take up less of the picture, down to a little over half.
+  The speedometer keeps clear of the lap times.
+- **Menus laid out for large screens.** Titles in the corners, the list at the left edge, the car or course on a stage of
+  its own with its figures below, and most lines of help in full without scrolling. The loading screen names the course
+  and the car.
 - **High-resolution lettering.** The menus' two fonts are drawn anew, fitted to the original's shapes, weights and
   widths, on true baselines, in all five languages.
 - **Controllers.** Xbox, PlayStation and Switch controllers, with gas and brake on the triggers. The one used last
@@ -111,8 +114,7 @@ On a phone it is played with the thumbs, held either way:
   brake under the left. Menus take a tap on
   any entry and swipes, names are typed on the phone's keyboard, "press a button" reads "tap", and menus that can go
   back have a back button in the corner. The controls are drawn like the game's own displays: the boost
-  is a nitrous bottle that shows what is in it. Portrait and landscape both work, each with menus and a race
-  display arranged for it, and the phone can be turned at any time.
+  is a nitrous bottle that shows what is in it. Phones and tablets are held sideways, either way round.
 - **Network races.** NETWORK BATTLE takes the place of the PSP's wireless battle: two to four players on one local
   network, any of the five systems together, each with the whole screen. iPhones, iPads and Android phones near each
   other need no network: they also play by direct Wi-Fi, Apple's with each other and Android with each other, and by
@@ -126,33 +128,29 @@ On a phone it is played with the thumbs, held either way:
 - **macOS, iPhone and iPad (Metal), Windows (Direct3D 12, or Direct3D 11 without it), Linux and Android (Vulkan)**
   from one source.
 
-### Not done
+### Getting it
 
-- **Races without a network** are for phones and tablets. Computers do not take part: they need the network.
-- **Races between iPhones** look for each other only among the 254 nearest addresses of the network: finding others by
-  broadcast needs a permission from Apple.
-- **Smoothness on Windows.** In a virtual machine with a 64 Hz display the game kept its 60 ticks a second, but showed
-  about 57 pictures a second and many came late.
-- **Lettering:** the logos and the race display are still the disc's own pictures.
+**[Download the game](https://github.com/jeff-strutb/ridgeracerpsp/releases/latest).** It is finished: there is nothing to
+build or install besides. The first time you start it, it asks for an image of your own disc, checks it by MD5 and makes
+its data from it, in a few minutes. After that the image can be archived or removed, and new versions do not ask for it
+again.
 
-### Getting it: Ridge Racer Builder
-
-**[Download Ridge Racer Builder](https://github.com/jeff-strutb/ridgeracerpsp/releases/latest).** It makes the game from your
-own disc image, with nothing else to install ([how it works](builder/README.md)).
-
-| It runs on | and builds for |
+| Download for | |
 |---|---|
-| macOS 12 or later | the Mac, iPhone and iPad (an .ipa), Android (an .apk) |
-| Windows 10 or later, 64-bit | Windows, Android |
-| Linux on x86-64, glibc 2.31 or later (an AppImage) | Linux on x86-64 or ARM, Android |
-| Linux on 64-bit ARM, glibc 2.35 or later (an AppImage) | the same |
-
-The .apk is one file for 64-bit ARM and x86-64 devices, whichever computer makes it.
+| macOS 12 or later, Apple silicon and Intel | signed and notarized |
+| Windows 10 or later, 64-bit | not signed: if SmartScreen stops it, choose More info, then Run anyway |
+| Linux on x86-64, glibc 2.31 or later, and the Steam Deck | GTK 3 for the first start |
+| Linux on 64-bit ARM, glibc 2.35 or later | the same |
+| Android 10 or later, 64-bit ARM and x86-64 | one .apk |
+| iPhone and iPad, iOS 16 or later | an unsigned .ipa, to sign with your own Apple ID (AltStore, Sideloadly) |
 
 It needs a plain `.iso` of Ridge Racer (USA) (En,Fr,De,Es,It), ULUS-10001, MD5 `ef89c58442f1c17ca3d060f0077d67b0`, and
-up to 4 GB of room; a build takes about a minute on a fast computer. The .ipa is signed with your Xcode signing when the
-Mac has it, else you sign it yourself. No download has any of the disc's data in it, which
-`builder/check_payload.py` proves for every one.
+about 2.7 GB of room. No download has any of the disc's data in it, which `release/check_payload.py` proves for every one.
+
+Saves, settings and data are in the game's own folder: `saves` and `data` beside the program on Windows and Linux, and in
+`Ridge Racer Data` beside the app on a Mac. **Deleting that folder deletes your saves.** On phones they are in the app. Saves of
+earlier versions are copied there on the first start. To update, unpack the new version over the old one, or start it once
+before you delete the old one: it copies both. More: [release/README.md](release/README.md).
 
 ### Building it from source
 
@@ -225,11 +223,10 @@ from an earlier version is taken over.
   direct Wi-Fi part, and the race went on when the Wi-Fi was cut in the middle of it.
 - **On phones.** In the iPhone 17 simulator and an Android 16 emulator, by touch alone: from first start through the
   name, the save and the menus into a race.
-
-- **The builder.** Its Mac app, on this disc, made the app, a signed .ipa and an .apk; its Windows and Linux programs, on
-  machines of their own, the game for their system and an .apk, each through its window too. Four frames of the Mac
-  game, from the menus to a race, are the same to the last bit as those of a build from source, and the games built on
-  Windows and Linux reached the same race. Apple's and Google's own tools accept the two packages.
+- **The downloads.** The conversion of the disc gives the same bytes on Apple silicon, Intel, Windows and Linux, and every
+  copy of the game checks its data against the MD5 they share. Each release is gone through twice before it is packed:
+  `release/check_payload.py` looks for 1.6 million pieces of the disc and its data, and `release/check_starts.py` for
+  anything that could start another program.
 
 How the port is made: [native/PORT.md](native/PORT.md).
 
@@ -288,5 +285,5 @@ The compilers are 32-bit Linux programs: on a Mac they run in a local Lima VM
 - [docs/HANDBOOK.md](docs/HANDBOOK.md): compiler findings, one rule per finding
 - [docs/COMPILER.md](docs/COMPILER.md): the compiler, flags and how they were settled
 - [native/PORT.md](native/PORT.md): how the native port is made
-- [builder/README.md](builder/README.md): the builder that makes the game from a player's disc
+- [release/README.md](release/README.md): the downloads, how they make their data from a player's disc, and how they are made
 - [docs/DENOMINATOR.md](docs/DENOMINATOR.md): the static map of the binary

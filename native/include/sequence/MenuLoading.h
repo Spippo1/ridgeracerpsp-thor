@@ -32,6 +32,9 @@ int  CLoading_GetSettings(CLoading *self, CMenuData *data, int unused);
 void CLoading_Setup(CLoading *self, const SwgData *movie, const TexPack *textures);
 void CLoading_Close(CLoading *self);
 void CLoading_LoadingFinished(CLoading *self);
+/* On a large screen: the race that is being loaded, 0 0 for none, by the menus' numbers. It is written over the movie. */
+void LoadingSetRace(int course, int car, int carClass);
+void LoadingDrawRace(void);
 
 int  CLoadingSub_AnswerQuery(CSwgSub *self, int id);
 void CLoadingSub_HandleEvent(CSwgSub *self, int id, int value);

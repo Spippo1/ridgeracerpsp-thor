@@ -14,7 +14,8 @@
  *
  * Nothing is moved by hand: each part has one scale and shift, and a thing gets its part's. So a page that slides
  * in does so here too, and a tap goes back the same way (SwgTallPoint). Which part a thing belongs to is told by
- * the names of its clips, because where it is changes while the page slides. */
+ * the names of its clips, because where it is changes while the page slides (SwgPartOf; a large screen has the same parts
+ * in other places: SwgWide.c). */
 #include "swg_int.h"
 
 /* The parts of a page, in the movie's 480 x 272. */
@@ -92,6 +93,14 @@ static int is_named(const MovieController *clip, const char *const *names)
     return called(&p, names);
 }
 
+int SwgClipIn(const MovieController *clip, const char *name)
+{
+    for (; clip; clip = clip->parentClip)
+        if (strstr(SwgClipName(clip), name))
+            return 1;
+    return 0;
+}
+
 int SwgTallIsSide(const MovieController *clip) { return is_named(clip, s_side); }
 int SwgTallIsGround(const MovieController *clip) { return is_named(clip, s_moving) || is_named(clip, s_nasa); }
 
@@ -145,19 +154,21 @@ static SwgSpot middle_spot(const SwgThing *t)
 
 static SwgSpot main_menu_spot(const SwgThing *t)
 {
-    float w = t->x1 - t->x0, h = t->y1 - t->y0;
+    SwgSpot s = s_page.drum;
 
-    if (t->sprite >= 0 && t->x1 <= 200.0f && t->y1 <= 72.0f)
+    switch (SwgMenuPartOf(t)) {
+    case SWG_MENU_LOGO:
         return s_page.logo;
-    if (t->sprite >= 0 && w < 40.0f && h < 80.0f && t->x1 < 90.0f)          /* the arrows, one picture */
+    case SWG_MENU_ARROWS:
         return s_page.arrows;
-    if (t->sprite >= 0 && w < 100.0f && h > 260.0f) {                       /* a stripe from top to bottom */
-        SwgSpot s = s_page.drum;
+    case SWG_MENU_STRIPE:
         s.oy += BAND * (s.sy - 4.5f);
         s.sy = 4.5f;
         return s;
+    case SWG_MENU_DRUM:
+        break;
     }
-    return s_page.drum;
+    return s;
 }
 
 /* Of a bar with its arrows: as high above or below its row's middle as it was. */
@@ -168,58 +179,112 @@ static SwgSpot bar_spot(const SwgThing *t)
     return spot(1.2f, 1.2f, 123.0f, at, 108.0f, r->oy + at * r->sy);
 }
 
+/* A thing at the foot of the page: the line of help, and the band behind it. */
+static int at_foot(const SwgThing *t) { return t->known && t->y0 >= HELP_TOP - 2.0f; }
+
+SwgPart SwgPartOf(const SwgThing *t, int list)
+{
+    const char *page;
+    Path p = path_of(t->clip, &page);
+    int menu = strcmp(page, "rrm_300") == 0, over = t->over || called(&p, s_over);
+
+    if (t->cover)
+        return SWG_PART_COVER;
+    if (called(&p, s_moving) || (menu && called(&p, s_nasa)))
+        return SWG_PART_GROUND;
+    if (called(&p, s_code))
+        return SWG_PART_CODE;
+    if (!list && !menu && !(at_foot(t) && (t->band || (t->sprite < 0 && t->x0 < 20.0f))))
+        return SWG_PART_MIDDLE;
+    if (at_foot(t) && t->y1 < 276.0f)
+        return SWG_PART_HELP;
+    if (menu)
+        return t->band && t->y0 <= 1.0f ? SWG_PART_MENU_HEAD : SWG_PART_MENU;
+    if (over || (p.n && !p.name[p.n - 1][0] && strcmp(page, "WirelessMenu") == 0))
+        return SWG_PART_MIDDLE;
+    if (called(&p, s_side))
+        return SWG_PART_SIDE;
+    if (called(&p, s_stripe))
+        return SWG_PART_STRIPE;
+    if (called(&p, s_band))
+        return SWG_PART_BAND;
+    if (t->known && t->y0 <= 1.0f && t->y1 <= BAR + 2.0f && t->y1 > 0.0f && t->band)
+        return SWG_PART_HEAD;
+    if (t->known && t->y0 >= 0.0f && t->y1 <= 32.0f)
+        return t->sprite >= 0 ? SWG_PART_PALE : SWG_PART_NAME;
+    if (called(&p, s_values))
+        return SWG_PART_VALUE;
+    if (called(&p, s_bars))
+        return SWG_PART_BARS;
+    if (in_mode(&p) || (!called(&p, s_panel) && called(&p, s_rows)))
+        return SWG_PART_ROWS;
+    return SWG_PART_PANEL;
+}
+
+SwgMenuPart SwgMenuPartOf(const SwgThing *t)
+{
+    float w = t->x1 - t->x0, h = t->y1 - t->y0;
+
+    if (t->sprite >= 0 && t->x1 <= 200.0f && t->y1 <= 72.0f)
+        return SWG_MENU_LOGO;
+    if (t->sprite >= 0 && w < 40.0f && h < 80.0f && t->x1 < 90.0f)          /* one picture */
+        return SWG_MENU_ARROWS;
+    if (t->sprite >= 0 && w < 100.0f && h > 260.0f)                         /* from top to bottom */
+        return SWG_MENU_STRIPE;
+    return SWG_MENU_DRUM;
+}
+
 /* edges: of those that go on to the window's, the ones that shall not are taken away. */
 SwgSpot SwgTallSpot(const SwgThing *t, uint8_t *edges)
 {
     const RrView *v = rr_view();
-    const char *page;
-    Path p = path_of(t->clip, &page);
     float cover = rr_maxf(v->kx, v->ky), width = rr_maxf(t->x1 - t->x0, 1.0f);
-    int menu = strcmp(page, "rrm_300") == 0, over = t->over || called(&p, s_over);
+    SwgSpot s;
 
-    if (t->cover)
+    switch (SwgPartOf(t, s_page.list)) {
+    case SWG_PART_COVER:
         return spot(cover, cover, 240.0f, 136.0f, 240.0f, 136.0f);
-    if (called(&p, s_moving) || (menu && called(&p, s_nasa)))
+    case SWG_PART_GROUND:
         return spot(1.6f, 1.6f, 240.0f, 136.0f, 240.0f, 136.0f);
-    if (called(&p, s_code))
+    case SWG_PART_CODE:
         return spot(s_page.middle.sx, s_page.middle.sy, 11.0f, 0.0f, 16.0f, s_page.middle.oy);
-    if (!s_page.list && !menu && !(t->known && t->y0 >= HELP_TOP - 2.0f && (t->band || (t->sprite < 0 && t->x0 < 20.0f))))
+    case SWG_PART_MIDDLE:
         return middle_spot(t);
-    if (t->known && t->y0 >= HELP_TOP - 2.0f && t->y1 < 276.0f)
+    case SWG_PART_HELP:
         return s_page.help;
-    if (menu && t->band && t->y0 <= 1.0f)
+    case SWG_PART_MENU_HEAD:
         return spot(1.0f, 1.0f, 0.0f, 0.0f, 0.0f, v->safe_y0);
-    if (menu)
+    case SWG_PART_MENU:
         return main_menu_spot(t);
-    if (over || (p.n && !p.name[p.n - 1][0] && strcmp(page, "WirelessMenu") == 0))
-        return middle_spot(t);
-    if (called(&p, s_side)) {
+    case SWG_PART_SIDE:
         *edges &= (uint8_t)~SWG_EDGE_TOP;
         return spot(480.0f / width, 1.0f, 0.0f, 0.0f, 0.0f, s_page.listTop);
-    }
-    if (called(&p, s_stripe)) {
-        SwgSpot s = s_page.panel;
+    case SWG_PART_STRIPE:
+        s = s_page.panel;
         *edges &= (uint8_t)~SWG_EDGE_BOTTOM;
         s.sy = (s_page.listTop - s_page.head) / 272.0f;
         s.oy = s_page.head;
         return s;
-    }
-    if (called(&p, s_band)) {
-        SwgSpot s = s_page.rows;
+    case SWG_PART_BAND:
+        s = s_page.rows;
         s.sx = t->band ? 1.0f : 480.0f / width;
         s.ox = 0.0f;
         return s;
-    }
-    if (t->known && t->y0 <= 1.0f && t->y1 <= BAR + 2.0f && t->y1 > 0.0f && t->band)
+    case SWG_PART_HEAD:
         return spot(1.0f, (s_page.head - v->safe_y0) / BAR, 0.0f, 0.0f, 0.0f, v->safe_y0);
-    if (t->known && t->y0 >= 0.0f && t->y1 <= 32.0f)
-        return t->sprite >= 0 ? s_page.pale : s_page.name;
-    if (called(&p, s_values))
+    case SWG_PART_PALE:
+        return s_page.pale;
+    case SWG_PART_NAME:
+        return s_page.name;
+    case SWG_PART_VALUE:
         return s_page.value;
-    if (called(&p, s_bars))
+    case SWG_PART_BARS:
         return bar_spot(t);
-    if (in_mode(&p) || (!called(&p, s_panel) && called(&p, s_rows)))
+    case SWG_PART_ROWS:
         return s_page.rows;
+    case SWG_PART_PANEL:
+        break;
+    }
     return s_page.panel;
 }
 

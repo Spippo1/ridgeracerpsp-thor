@@ -244,7 +244,13 @@ int CMenuLayer_DrawTextScrolling(CMenuLayer *self, int x, int y, int text, int w
                                          scroll));
 }
 
-int MenuLineRoom(void) { return rr_view()->tall ? (int)(MENU_LINE_WIDTH / SWG_HELP_SCALE) - 8 : MENU_LINE_WIDTH; }
+int MenuLineRoom(void)
+{
+    const RrView v = rr_view_menu();
+    if (v.tall)
+        return (int)(MENU_LINE_WIDTH / SWG_HELP_SCALE) - 8;
+    return v.menu_k < 1.0f ? (int)(v.safe_x1 - v.safe_x0) - 18 : MENU_LINE_WIDTH;     /* as wide as the window */
+}
 
 int MenuDrawLongLine(CBaseMenu *self, int x, int y, float r, float g, float b, float a, int text,
                      int back, int fast)
@@ -256,7 +262,8 @@ int MenuDrawLongLine(CBaseMenu *self, int x, int y, float r, float g, float b, f
             self->scroll -= fast ? g_menuScrollStep + g_menuScrollStep : g_menuScrollStep;
     } else
         self->scrollWait++;
-    SwgDrawTextScrollingLine(SwgMovieGetTextDrawer(menu_player(self)), x, y, r, g, b, a, text, 0, MENU_LINE_WIDTH, 150,
+    int room = rr_view()->menu_k < 1.0f ? MenuLineRoom() : MENU_LINE_WIDTH;
+    SwgDrawTextScrollingLine(SwgMovieGetTextDrawer(menu_player(self)), x, y, r, g, b, a, text, 0, room, 150,
                              PAGES(self), &self->scroll);
     return 1;
 }

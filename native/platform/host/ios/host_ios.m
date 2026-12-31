@@ -482,8 +482,7 @@ static void start_game(void)
 
 - (UIInterfaceOrientationMask)supportedInterfaceOrientations
 {
-    return self.traitCollection.userInterfaceIdiom == UIUserInterfaceIdiomPad ? UIInterfaceOrientationMaskAll
-                                                                              : UIInterfaceOrientationMaskAllButUpsideDown;
+    return UIInterfaceOrientationMaskLandscape;
 }
 
 /* Asks the display for its highest rate: one that varies would else idle along at 60 Hz or less. The game keeps its

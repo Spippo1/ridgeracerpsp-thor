@@ -235,7 +235,7 @@ typedef struct Pads {
 static Pads pads(const Screen *s)
 {
     Pads p;
-    float left = fmaxf(s->x0 + 4, 16), foot = fmaxf(s->h - s->y1 + 6, 14), wide, tall, top;
+    float left = fmaxf(s->x0 + 4, 16), foot = fmaxf(fminf(s->h - s->y1, TOUCH_CORNER) + 6, 14), wide, tall, top;
 
     /* What is drawn is small; what a finger finds is the whole zone (pad_at). A phone is held at its ends, the thumbs
        at the lower corners; a tablet, further up. */
