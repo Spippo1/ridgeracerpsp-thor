@@ -8,6 +8,9 @@
 #include "race/CarMatrix.h"
 #include "race/RidgeCarBase.h"
 #include "rr/rr_gfx.h"
+#include "rr/rr_math.h"
+#include "rr/rr_os.h"
+#include "sequence/InfoBase.h"
 #include "sequence/RaceView.h"
 
 const CCamProtoVtbl CCamEye3_vtbl = {
@@ -49,6 +52,36 @@ void CCamEye3_Reset(CCamEye3 *self)
     CCamProto_Reset(&self->base);
 }
 
+/* The far chase camera, which the original does not have: the same one from farther back and a little higher. It glides
+   there and back; how far it is on the way, 0 to 1. */
+static float s_far;
+
+static int WantsFar(void) { return os_far_camera() && g_raceInfo && !g_raceInfo->replay; }
+
+static void SetOffset(CCamEye3 *self)
+{
+    const CRidgeCar *c = self->base.param.car;
+    float far = s_far * s_far * (3.0f - 2.0f * s_far);
+
+    self->ofs = c->bodyOffset;
+    self->ofs.y += c->dims.height + c->dims.chaseEyeRaise;
+    self->ofs.z += c->dims.chaseEyeBack;
+    self->ofs.y *= 1.0f + 0.35f * far;
+    self->ofs.z *= 1.0f + 0.55f * far;
+    self->dist = sqrtf(self->ofs.x * self->ofs.x + self->ofs.y * self->ofs.y + self->ofs.z * self->ofs.z);
+    self->ang = Atan2Poly(self->ofs.y, self->ofs.z);
+}
+
+static void GlideToFar(CCamEye3 *self)
+{
+    float want = WantsFar() ? 1.0f : 0.0f;
+
+    if (s_far == want)
+        return;
+    s_far = s_far < want ? rr_minf(s_far + 1.0f / 24.0f, 1.0f) : rr_maxf(s_far - 1.0f / 24.0f, 0.0f);
+    SetOffset(self);
+}
+
 /* @from 0x0c4c20
    The eye goes above and behind the car by the car's own offset, at rest. */
 void CCamEye3_PlaceEyes(CCamEye3 *self)
@@ -57,14 +90,11 @@ void CCamEye3_PlaceEyes(CCamEye3 *self)
     const Vec4 *from = &c->base.pos;
     const CarPhys *road = &c->base.course;
 
-    self->ofs = c->bodyOffset;
-    self->ofs.y += c->dims.height + c->dims.chaseEyeRaise;
-    self->ofs.z += c->dims.chaseEyeBack;
+    s_far = WantsFar() ? 1.0f : 0.0f;
+    SetOffset(self);
     self->eyePos = v4_make(from->x + self->ofs.x, from->y + self->ofs.y, from->z + self->ofs.z, 1.0f);
     self->lastEye = self->eyePos;
     self->push = v4_make(0, 0, 0, 0);
-    self->dist = sqrtf(self->ofs.x * self->ofs.x + self->ofs.y * self->ofs.y + self->ofs.z * self->ofs.z);
-    self->ang = Atan2Poly(self->ofs.y, self->ofs.z);
     self->offsetAngle = Atan2Poly(self->ofs.y, self->ofs.z);
     self->pitchState = 0;
     self->carPos = *from;
@@ -152,6 +182,7 @@ void CCamEye3_Step(CCamEye3 *self)
     float turn = 0;
     float k, sway, want, step, low, lift, y, least;
 
+    GlideToFar(self);
     QuatToEulerDup(&rot, &c->base.rot, 4);
     self->swayCut -= 0.008f;
     if (self->swayCut < 0.0f)

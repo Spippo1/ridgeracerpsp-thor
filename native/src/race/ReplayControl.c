@@ -5,6 +5,7 @@
 #include "race/MapManager.h"
 #include "race/Race2DBase.h"
 #include "rr/rr_gfx.h"
+#include "rr/rr_os.h"
 #include "rr/rr_pack.h"
 #include "sequence/SequenceManager.h"
 #include "system/CustomController.h"
@@ -354,14 +355,18 @@ static uint32_t DisplayFlag(const CCamCtrl *r)
 }
 
 /* @from 0x07ebdc
-   The camera button changes between the two driving views, and the choice is remembered. */
+   The camera button changes between the two driving views, and the choice is remembered. The far chase camera, which is
+   not the original's, is a third one after them (race/CamEye3.c). */
 void ToggleReplayView(CCamCtrl *r)
 {
     if (!CCustomController_ActionPressed(&g_pad[0], 5))
         return;
     if (r->curMode == CAMERA_EYE) {
+        os_set_far_camera(0);
         r->mode = CAMERA_CHASE;
         g_replayDisplay.flags &= ~DisplayFlag(r);
+    } else if (r->curMode == CAMERA_CHASE && !os_far_camera()) {
+        os_set_far_camera(1);
     } else if (r->curMode == CAMERA_CHASE) {
         r->mode = CAMERA_EYE;
         g_replayDisplay.flags |= DisplayFlag(r);

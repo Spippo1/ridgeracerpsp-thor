@@ -19,6 +19,7 @@ static int   s_scenery = 1, s_kept_scenery = 1;
 static int   s_lights = 1, s_kept_lights = 1;
 static int   s_fov_changed;             /* by the player: --fov alone changes nothing in the file */
 static int   s_opened;
+static int   s_far, s_kept_far;         /* the far chase camera */
 static int   s_w = 960, s_h = 544;
 
 static void settings_path(char out[1200]) { snprintf(out, 1200, "%s/settings.cfg", host_save_dir()); }
@@ -44,6 +45,8 @@ void os_view_init(void)
                 s_second = atoi(value) != 0;
             else if (!strcmp(key, "far_scenery"))
                 s_scenery = atoi(value) != 0;
+            else if (!strcmp(key, "far_camera"))
+                s_far = atoi(value) != 0;
             else if (!strcmp(key, "stick_lights"))
                 s_lights = atoi(value) != 0;
         }
@@ -56,6 +59,7 @@ void os_view_init(void)
     s_kept_second = s_second;
     s_kept_scenery = s_scenery;
     s_kept_lights = s_lights;
+    s_kept_far = s_far;
     if (os_args.fov > 0)
         s_fov = os_args.fov;
     if (os_args.win_w) {
@@ -110,13 +114,17 @@ void  os_view_set_scenery(int on) { s_scenery = on; }
 int   os_view_lights(void) { return s_lights; }
 void  os_view_set_lights(int on) { s_lights = on; }
 
+int   os_far_camera(void) { return s_far; }
+void  os_set_far_camera(int on) { s_far = on; }     /* (written when the game is left or put away) */
+
 void os_view_save(void)
 {
     char path[1200], b[1536];
     float fov = s_fov_changed ? s_fov : s_kept_fov;
     int full = s_opened && !os_args.fullscreen ? host_window_is_fullscreen() : s_kept_full, n;
     if (fov == s_kept_fov && full == s_kept_full && s_fps == s_kept_fps && s_shakes == s_kept_shakes &&
-        s_second == s_kept_second && s_scenery == s_kept_scenery && s_lights == s_kept_lights)
+        s_second == s_kept_second && s_scenery == s_kept_scenery && s_lights == s_kept_lights &&
+        s_far == s_kept_far)
         return;
     n = snprintf(b, sizeof b, "# Ridge Racer: settings. The keys are in keys.cfg.\n\n"
                               "# The field of view, as a multiple of the original's.\nfov = %.4f\n\n"
@@ -125,8 +133,9 @@ void os_view_save(void)
                               "# 1: controllers and phones vibrate.\nvibration = %d\n\n"
                               "# 1: a second screen, where there is one, shows the race's display.\nsecond_screen = %d\n\n"
                               "# 1: scenery is drawn before it would pop up in a race; 0: as in the original.\nfar_scenery = %d\n\n"
-                              "# 1: the lights round a handheld's sticks follow the race.\nstick_lights = %d\n",
-                 (double)fov, full, s_fps, s_shakes, s_second, s_scenery, s_lights);
+                              "# 1: the lights round a handheld's sticks follow the race.\nstick_lights = %d\n\n"
+                              "# 1: the chase camera is the far one; the camera button changes it.\nfar_camera = %d\n",
+                 (double)fov, full, s_fps, s_shakes, s_second, s_scenery, s_lights, s_far);
     settings_path(path);
     host_write_file(path, b, (size_t)n);
     s_kept_fov = fov;
@@ -136,6 +145,7 @@ void os_view_save(void)
     s_kept_second = s_second;
     s_kept_scenery = s_scenery;
     s_kept_lights = s_lights;
+    s_kept_far = s_far;
 }
 
 /* ---- the second screen (rr_os.h) ---- */
